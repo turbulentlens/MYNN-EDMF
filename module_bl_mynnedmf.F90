@@ -3379,7 +3379,7 @@ if (bl_mynn_edmf > 1) then
 
     k=kts
     a(1)=zero
-    b(1)=one + dtz(k)*kqdz(k+1)*sfz(k+1)*rhoinv(k)/vlz(k) + bp(k)*delt ! BEP Changes
+    b(1)=one + dtz(k)*kqdz(k+1)*sfz(k+1)*rhoinv(k)/vlz(k) + bp(k)*delt*sfz(k)/vlz(k) ! BEP Changes
     c(1)=    - dtz(k)*kqdz(k+1)*sfz(k+1)*rhoinv(k)/vlz(k)
     d(1)=max(qkemin, qke(k)) + rp(k)*delt                        &
         &    - dtz(k)*(upcont(k+1)+dncont(k+1)) + two*b_e1D(k)*delt ! BEP Changes
@@ -3387,7 +3387,7 @@ if (bl_mynn_edmf > 1) then
     DO k=kts+1,kte-1
        a(k)=   - dtz(k)*kqdz(k)*rhoinv(k) * sfz(k)/vlz(k)                           ! BEP Changes
        b(k)=one+ dtz(k)*(kqdz(k)*sfz(k)+kqdz(k+1)*sfz(k+1))*rhoinv(k)/vlz(k) &
-          &    + bp(k)*delt - two*a_e1D(k)*delt                                           ! BEP Changes
+          &    + bp(k)*delt*sfz(k)/vlz(k) - two*a_e1D(k)*delt                                           ! BEP Changes
        c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)*sfz(k+1)/vlz(k)                         ! BEP Changes
        d(k)=max(qkemin, qke(k)) + rp(k)*delt                     &
           &    - dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) + two*b_e1D(k)*delt ! BEP Changes
@@ -3405,7 +3405,7 @@ else !implicit
       b(k)=1. + dtz(k)*(kqdz(k)*sfz(k)+kqdz(k+1)*sfz(k+1))*rhoinv(k)   &
           &     /vlz(k)                                         & ! BEP Changes
           &   + 0.5*dtz(k)*rhoinv(k)*(s_aw1(k)*sfz(k)-s_aw1(k+1)*sfz(k+1))*onoff/vlz(k) &
-          &   + bp(k)*delt - two*a_e1D(k)*delt                         ! BEP Changes
+          &   + bp(k)*delt*sfz(k)/vlz(k) - two*a_e1D(k)*delt                         ! BEP Changes
       c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)*sfz(k+1)/vlz(k)     &
           &   - 0.5*dtz(k)*rhoinv(k)*sfz(k+1)*s_aw1(k+1)*onoff/vlz(k)
       d(k)=rp(k)*delt + qke(k)                                   &
