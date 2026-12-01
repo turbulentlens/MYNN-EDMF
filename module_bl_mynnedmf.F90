@@ -4593,7 +4593,7 @@ END IF
        a(1)=zero
        b(1)=one + dtz(k)*khdz(k+1)*sfz(k+1)*rhoinv(k)/vlz(k)
        c(1)=    - dtz(k)*khdz(k+1)*sfz(k+1)*rhoinv(k)/vlz(k)
-       d(1)=thl(k) + tcd(k)*delt              &
+       d(1)=thl(k) + tcd(k)*delt*sfz(k)              &
              - dtz(k)*(upcont(k+1)+dncont(k+1))*sfz(k)/vlz(k)                            &
              + diss_heat(k)*delt*sfz(k) + sub_thl(k)*delt*sfz(k) + det_thl(k)*delt*sfz(k)       &
              + b_t1D(k)*delt
@@ -4662,8 +4662,8 @@ END IF
        c(k)= -dtz(k)*khdz(k+1)*sfz(k+1)*rhoinv(k)/vlz(k)   &
        &   - p5*dtz(k)*rhoinv(k)*sfz(k+1)*s_aw1(k+1)/vlz(k)                  &
        &   - p5*dtz(k)*rhoinv(k)*sfz(k+1)*sd_aw1(k+1)/vlz(k)
-       d(k)=thl(k) + tcd(k)*delt                             &
-!       d(k)=thl_tot1(k) + tcd(k)*delt*sfz(k)                             &
+       d(k)=thl(k) + tcd(k)*delt*sfz(k)                             &
+!       d(k)=thl_tot1(k) + tcd(k)*delt                             &
        &   + dtz(k)*rhoinv(k)*(s_awthl1(k)-s_awthl1(k+1))*sfz(k)/vlz(k)    &
        &   - dtz(k)*rhoinv(k)*(sd_awthl1(k)-sd_awthl1(k+1))*sfz(k)/vlz(k)  &
        &   +     diss_heat(k)*delt*sfz(k)                           &
