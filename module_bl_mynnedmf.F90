@@ -3269,9 +3269,6 @@ real(kind_phys), intent(in)    :: ust, delt
 real(kind_phys), dimension(kts:kte), intent(inout) :: qke,tsq, qsq, cov
 real(kind_phys), dimension(kts:kte+1), intent(inout) :: s_awqke1,s_aw1
 real(kind_phys), dimension(kts:kte) :: a_e1D, b_e1D, sf1D, vl1D
-
-! local BEP
-real(kind_phys), dimension(kts:kte) :: sf1D, vl1D
     
 !!  TKE budget  (Puhales, 2020, WRF 4.2.1)  << EOB 
 real(kind_phys), dimension(kts:kte), intent(out) :: qWT1, qDISS1
