@@ -4488,7 +4488,7 @@ END IF
     if (frc_urb .gt. zero) then
        !rho-weighted (drag in b-vector):
        a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
-       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1))    &
+       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)    &
           &  /vl1D(k)                          &
           &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                 &
           &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                &
@@ -4579,7 +4579,7 @@ END IF
        b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
        c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
        d(1)=thl(k) + tcd(k)*delt*sf1D(k)              &
-             - dtz(k)*(upcont(k+1)+dncont(k+1))*sf1D(k)/vl1D(k)                            &
+             - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)                            &
              + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)       &
              + b_t1D(k)*delt
     else
@@ -4615,8 +4615,8 @@ END IF
           &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
        d(k)=thl(k) + tcd(k)*delt*sf1D(k)                                &
     !    d(k)=thl_tot1(k) + tcd(k)*delt*sf1D(k)  &
-          &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)*sf1D(k)/vl1D(k)                  &
-          &   + dtz(k)*rhoinv(k)*sd_awthl1(k+1)*sf1D(k)/vl1D(k)                 &
+          &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)*sf1D(k+1)/vl1D(k)                  &
+          &   + dtz(k)*rhoinv(k)*sd_awthl1(k+1)*sf1D(k+1)/vl1D(k)                 &
           &   + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)   &
           &   + b_t1D(k)*delt
     else
