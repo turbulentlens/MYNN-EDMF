@@ -1972,8 +1972,15 @@ CONTAINS
            !       el(k) =    elb/( elb/elt+elb/els+one )
 
            wt=p5*TANH((zwk - (pblh2+h1))/h2) + p5
-
-           el(k) = MIN(elb/( elb/elt+elb/els+one ),elf)
+           ! BEP Changes JC 02/2026
+           ! In presence of buildings, incorporate building eddy length
+           ! for l_meso
+           if ( dl_u1D(k).gt.0.0 ) then
+               el(k) = MIN(elb/( elb/elt+elb/els+one+elb/dl_u1D(k) ),elf)
+           else
+               el(k) = MIN(elb/( elb/elt+elb/els+one ),elf)
+           endif
+           
 
         END DO
 
@@ -2249,7 +2256,13 @@ CONTAINS
          wt=p5*TANH((zwk - (pblh2+h1))/h2) + p5
 
          !try squared-blending
-         el(k) = SQRT( els**2/(one + (els**2/elt**2) +(els**2/elb_mf**2)))
+         ! BEP Changes
+         if ( dl_u1D(k).gt.0.0 ) then
+             el(k) = SQRT( els**2/(one + (els**2/elt**2) +(els**2/elb_mf**2) &
+                     & + (els**2/dl_u1D(k)**2)))
+         else
+             el(k) = SQRT( els**2/(one + (els**2/elt**2) +(els**2/elb_mf**2)))
+         endif
          el(k) = el(k)*(one-wt) + elf*wt
        END DO
 
