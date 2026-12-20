@@ -573,7 +573,7 @@ contains
             &edmf_w1,edmf_a1,               &
             &edmf_w_dd1,edmf_a_dd1,         &
             &initialize_qke,                &
-            &spp_pbl,pattern_spp_pbl1,       &
+            &spp_pbl,pattern_spp_pbl1,      &
             &dl_u1D, dlg1D,                 ) ! BEP Changes
 
        if (.not.restart) then
@@ -906,6 +906,7 @@ contains
             &edmf_w1,edmf_a1,                            &
             &edmf_w_dd1,edmf_a_dd1,                      &
             &TKEprod_dn,TKEprod_up,                      &
+            &dl_u1D, dlg1D,                              & ! BEP Changes
             &spp_pbl,pattern_spp_pbl1                    )
 
 !>  - Call mym_predict() to solve TKE and 
@@ -918,7 +919,8 @@ contains
             &qke1, tsq1, qsq1, cov1,                     &
             &s_aw1, s_awqke1, s_awqsq1,                  &
             &bl_mynn_edmf, bl_mynn_edmf_tke,             &
-            &qWT1, qDISS1, tke_budget, upwind            )
+            &qWT1, qDISS1, tke_budget, upwind,           &
+            &a_e1D, b_e1D, sf1D, vl1D                    ) ! urban
 
 !>  - Calculate the heating due to dissipation of TKE
 !! Set max dissipative heating rate to 7.2 K per hour and limit heating above 100 mb.
@@ -974,7 +976,10 @@ contains
             &bl_mynn_mixscalars,                         &
             &bl_mynn_mixaerosols,                        &
             &bl_mynn_mixnumcon,                          &
-            &upwind                                      )
+            &upwind,                                     &
+            &a_u1D,a_v1D,a_t1D,a_q1D,                    & !urban
+            &b_u1D,b_v1D,b_t1D,b_q1D,                    & 
+            &sf1D,vl1D,frc_urb                           ) 
 
     if ( mix_chem ) then
           call mynn_mix_chem(kts,kte,i,                  &
@@ -1157,6 +1162,7 @@ contains
        &            edmf_w1,edmf_a1,                          &
        &            edmf_w_dd1,edmf_a_dd1,                    &
        &            INITIALIZE_QKE,                           &
+       &            dl_u1D, dlg1D,                            & ! BEP Changes
        &            spp_pbl,pattern_spp_pbl1                  )
 !
 !-------------------------------------------------------------------
@@ -1188,6 +1194,9 @@ contains
     real(kind_phys), dimension(kts:kte) :: theta,thv
     real(kind_phys), dimension(kts:kte) :: pattern_spp_pbl1
     integer ::spp_pbl
+
+    real(kind_phys), dimension(kts:kte), optional, intent(in)   ::  & ! BEP Changes
+         dl_u1D,dlg1D
 
 !> - At first ql, vt and vq are set to zero.
     DO k = kts,kte
@@ -1261,6 +1270,7 @@ contains
             &            Psig_bl,cldfra_bl1,      &
             &            bl_mynn_mixlength,       &
             &            edmf_w1,edmf_a1,         &
+            &            dl_u1D, dlg1D,           &   ! BEP Changes
             &            edmf_w_dd1,edmf_a_dd1    )
 !
        DO k = kts+1,kte
@@ -1594,6 +1604,7 @@ contains
     &            Psig_bl, cldfra_bl1,          &
     &            bl_mynn_mixlength,            &
     &            edmf_w1,edmf_a1,              &
+    &            dl_u1D, dlg1D,                & ! BEP Changes
     &            edmf_w_dd1,edmf_a_dd1         )
     
 !-------------------------------------------------------------------
@@ -1656,6 +1667,9 @@ contains
            & pblh_plus_ent,uonset,ugrid,wt_u1,wt_u2,el_les,qkw_mf,     &
            & z_m,el_unstab,els1,alp3z,cpblh,wt_dx
     real(kind_phys), parameter :: ctau = 1000. !constant for tau_cloud
+    
+    real(kind_phys), dimension(kts:kte), optional, intent(in)   ::  & ! BEP Changes
+           & dl_u1D,dlg1D
 
 !    tv0 = 0.61*tref
 !    gtr = 9.81/tref
@@ -1736,8 +1750,16 @@ contains
            !       el(k) =    elb/( elb/elt+elb/els+one )
 
            wt=p5*TANH((zwk - (pblh2+h1))/h2) + p5
+           ! BEP Changes JC 02/2026
+           ! In presence of buildings, incorporate building eddy length
+           ! for l_meso
+           if ( dl_u1D(k).gt.0.0 ) then
+               el(k) = MIN(elb/( elb/elt+elb/els+one+elb/dl_u1D(k) ),elf)
+           else
 
-           el(k) = MIN(elb/( elb/elt+elb/els+one ),elf)
+               el(k) = MIN(elb/( elb/elt+elb/els+one ),elf)
+           endif
+
 
         END DO
 
@@ -1861,7 +1883,16 @@ contains
            !el_unstab = sqrt( els**2/(one + (els**2/elt**2)))
            !non-squared blending:
            el_unstab = els/(one + (els1/elt))
+           ! BEP Changes JC 02/2026
+           ! In presence of buildings, incorporate building eddy length
+           if ( dl_u1D(k).gt.0.0 ) then
+               el_unstab = el_unstab/ (one + ( el_unstab/ dl_u1D(k) )) ! Test unstable blending
+           endif
+
            el(k)     = min(el_unstab, elb)
+           
+           
+
            el(k)     = min(el(k), elf)  !elf can be smaller than elb in upper pbl
            if ((xland-1.5).GE.zero) then !hurricane tuning, over water only
               el(k)  = el(k)*wt_u1
@@ -2005,7 +2036,13 @@ contains
          wt=p5*TANH((zwk - (pblh2+h1))/h2) + p5
 
          !try squared-blending
-         el(k) = SQRT( els**2/(one + (els**2/elt**2) +(els**2/elb_mf**2)))
+         ! BEP Changes
+         if ( dl_u1D(k).gt.0.0 ) then
+             el(k) = SQRT( els**2/(one + (els**2/elt**2) +(els**2/elb_mf**2) &
+                     & + (els**2/dl_u1D(k)**2)))
+         else
+             el(k) = SQRT( els**2/(one + (els**2/elt**2) +(els**2/elb_mf**2)))
+         endif
          el(k) = el(k)*(one-wt) + elf*wt
        END DO
 
@@ -2415,6 +2452,7 @@ contains
     &            edmf_w1,edmf_a1,                             &
     &            edmf_w_dd1,edmf_a_dd1,                       &
     &            TKEprod_dn,TKEprod_up,                       &
+    &            dl_u1D, dlg1D,                               & ! BEP Changes
     &            spp_pbl,pattern_spp_pbl1                     )
 
 !-------------------------------------------------------------------
@@ -2469,6 +2507,9 @@ contains
     DOUBLE PRECISION  q2sq, t2sq, r2sq, c2sq, elsq, gmel, ghel
     DOUBLE PRECISION  q3sq, t3sq, r3sq, c3sq, dlsq, qdiv
     DOUBLE PRECISION  e1, e2, e3, e4, enum, eden, wden
+
+    real(kind_phys), dimension(kts:kte), optional, intent(in)   ::  & ! BEP Changes
+             & dl_u1D,dlg1D 
 
 !   Stochastic
     integer,         intent(in)                   :: spp_pbl
@@ -2527,6 +2568,7 @@ contains
     &            Psig_bl, cldfra_bl1,           &
     &            bl_mynn_mixlength,             &
     &            edmf_w1,edmf_a1,               &
+    &            dl_u1D, dlg1D,                 & ! BEP Changes
     &            edmf_w_dd1,edmf_a_dd1          )
 !
 
@@ -3006,7 +3048,8 @@ SUBROUTINE  mym_predict (kts,kte,                                     &
      &            qke, tsq, qsq, cov,                                 &
      &            s_aw1, s_awqke1, s_awqsq1,                          &
      &            bl_mynn_edmf, bl_mynn_edmf_tke,                     &
-     &            qWT1, qDISS1,tke_budget, upwind                     )
+     &            qWT1, qDISS1,tke_budget, upwind,                    &
+     &            a_e1D, b_e1D, sf1D, vl1D                            ) ! BEP Changes
 
 !-------------------------------------------------------------------
   use module_bl_mynnedmf_common, only: qkemin,karman,sqfac,b1,b2,     &
@@ -3027,6 +3070,7 @@ real(kind_phys), intent(in)    :: flt, flq, pmz, phh
 real(kind_phys), intent(in)    :: ust, delt
 real(kind_phys), dimension(kts:kte), intent(inout) :: qke,tsq, qsq, cov
 real(kind_phys), dimension(kts:kte+1), intent(inout) :: s_awqke1,s_awqsq1,s_aw1
+real(kind_phys), dimension(kts:kte) :: a_e1D, b_e1D, sf1D, vl1D
     
 !!  TKE budget  (Puhales, 2020, WRF 4.2.1)  << EOB 
 real(kind_phys), dimension(kts:kte), intent(out) :: qWT1, qDISS1
@@ -3136,17 +3180,18 @@ if (bl_mynn_edmf > 1) then
 
     k=kts
     a(1)=zero
-    b(1)=one + dtz(k)*kqdz(k+1)*rhoinv(k) + bp(k)*delt
-    c(1)=    - dtz(k)*kqdz(k+1)*rhoinv(k)
-    d(1)=max(qkemin, qke(k)) + rp(k)*delt                        &
-        &    - dtz(k)*(upcont(k+1)+dncont(k+1))
+    b(1)=one + dtz(k)*kqdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k) + bp(k)*delt*sf1D(k) ! BEP Changes
+    c(1)=    - dtz(k)*kqdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+    d(1)=max(qkemin, qke(k)) + rp(k)*delt*sf1D(k)                        &
+        &    - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k) + two*b_e1D(k)*delt ! BEP Changes
 
     DO k=kts+1,kte-1
-       a(k)=   - dtz(k)*kqdz(k)*rhoinv(k)
-       b(k)=one+ dtz(k)*(kqdz(k)+kqdz(k+1))*rhoinv(k) + bp(k)*delt
-       c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)
-       d(k)=max(qkemin, qke(k)) + rp(k)*delt                     &
-          &    - dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
+       a(k)=   - dtz(k)*kqdz(k)*rhoinv(k) * sf1D(k)/vl1D(k)                           ! BEP Changes
+       b(k)=one+ dtz(k)*(kqdz(k)*sf1D(k)+kqdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
+          &    + bp(k)*delt*sf1D(k) - two*a_e1D(k)*delt                                           ! BEP Changes
+       c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)                         ! BEP Changes
+       d(k)=max(qkemin, qke(k)) + rp(k)*delt*sf1D(k)                     &
+          &    - dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) + two*b_e1D(k)*delt ! BEP Changes
     ENDDO
 
 else !implicit
@@ -3156,15 +3201,17 @@ else !implicit
 !       c(k-kts+1)=-dtz(k)*df3q(k+1)
 !       d(k-kts+1)=rp(k)*delt + qke(k)
 !JOE 8/22/20 improve conservation
-      a(k)=   - dtz(k)*kqdz(k)*rhoinv(k)                         &
-          &   + 0.5*dtz(k)*rhoinv(k)*s_aw1(k)*onoff
-      b(k)=1. + dtz(k)*(kqdz(k)+kqdz(k+1))*rhoinv(k)             &
-          &   + 0.5*dtz(k)*rhoinv(k)*(s_aw1(k)-s_aw1(k+1))*onoff &
-          &   + bp(k)*delt
-      c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)                       &
-          &   - 0.5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff
-      d(k)=rp(k)*delt + qke(k)                                   &
-          &   + dtz(k)*rhoinv(k)*(s_awqke1(k)-s_awqke1(k+1))*onoff
+      a(k)=   - dtz(k)*kqdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)                         &
+          &   + 0.5*dtz(k)*rhoinv(k)*s_aw1(k)*onoff * sf1D(k)/vl1D(k)        ! BEP Changes
+      b(k)=1. + dtz(k)*(kqdz(k)*sf1D(k)+kqdz(k+1)*sf1D(k+1))*rhoinv(k)   &
+          &     /vl1D(k)                                         & ! BEP Changes
+          &   + 0.5*dtz(k)*rhoinv(k)*(s_aw1(k)*sf1D(k)-s_aw1(k+1)*sf1D(k+1))*onoff/vl1D(k) &
+          &   + bp(k)*delt*sf1D(k) - two*a_e1D(k)*delt                         ! BEP Changes
+      c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)     &
+          &   - 0.5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)
+      d(k)=rp(k)*delt*sf1D(k) + qke(k)                                   &
+          &   + dtz(k)*rhoinv(k)*(s_awqke1(k)*sf1D(k)                    &
+          &   - s_awqke1(k+1)*sf1D(k+1))*onoff/vl1D(k) + two*b_e1D(k)*delt           ! BEP Changes
    ENDDO
 endif
 
@@ -3975,7 +4022,10 @@ endif
        &bl_mynn_mixscalars,                   &
        &bl_mynn_mixaerosols,                  &
        &bl_mynn_mixnumcon,                    &
-       &upwind                                )
+       &upwind,                               &
+       &a_u1D,a_v1D,a_t1D,a_q1D,              & !urban
+       &b_u1D,b_v1D,b_t1D,b_q1D,              & 
+       &sf1D,vl1D,frc_urb                     ) 
 
 !-------------------------------------------------------------------
     use module_bl_mynnedmf_common, only: r_d,p608,grav,xlvcp,xlscp,       &
@@ -4026,7 +4076,10 @@ endif
     integer :: kproblem
 
 !    real(kind_phys), intent(in) :: gradu_top,gradv_top,gradth_top,gradqv_top
-
+   real(kind_phys):: frc_urb
+   real(kind_phys), dimension(kts:kte) ::                                  & ! BEP Changes
+               &a_u1D,a_v1D,a_t1D,a_q1D,b_u1D,b_v1D,b_t1D,b_q1D,           & 
+               &sf1D,vl1D
 !local vars
 
     real(kind_phys), dimension(kts:kte) :: dtz,dfhc,dfmc,delp
@@ -4128,49 +4181,75 @@ endif
     ! upcont(1) and dncont(1) are not used so they don't need to be set
 
     k=kts
-    a(1)=zero
-    b(1)=one + dtz(k)*(kmdz(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k) 
-    c(1)=    - dtz(k)*kmdz(k+1)*rhoinv(k)
-    d(1)=u(k)+ dtz(k)*uoce*ust**2/wspd*rho(k)                      &
-             - dtz(k)*(upcont(k+1)+dncont(k+1))
+    if (frc_urb .gt. zero) then
+          a(1)=zero
+          b(1)=one + dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k)      &
+                &  - a_u1D(k)*delt 
+          c(1)=    - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+          d(1)=u(k) - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k) ! BEP - Weigh M-F contribution
+    else
+       a(1)=zero
+       b(1)=one + dtz(k)*(kmdz(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k) 
+       c(1)=    - dtz(k)*kmdz(k+1)*rhoinv(k)
+       d(1)=u(k)+ dtz(k)*uoce*ust**2/wspd*rho(k)                      &
+                - dtz(k)*(upcont(k+1)+dncont(k+1))
+    endif
 
     DO k=kts+1,kte-1
-       a(k)=   - dtz(k)*kmdz(k)*rhoinv(k)
-       b(k)=one+ dtz(k)*(kmdz(k)+kmdz(k+1))*rhoinv(k) 
-       c(k)=   - dtz(k)*kmdz(k+1)*rhoinv(k)
-       d(k)=u(k) -dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) &
-           &  + sub_u(k)*delt + det_u(k)*delt
+       a(k)=   - dtz(k)*kmdz(k)*sf1D(k)*rhoinv(k)/vl1D(k) 
+       b(k)=one+ dtz(k)*(kmdz(k)*sf1D(k)+kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
+           &   - a_u1D(k)*delt                              ! BEP Changes
+       c(k)=   - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       d(k)=u(k) -dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+           &  + sub_u(k)*delt*sf1D(k) + det_u(k)*delt*sf1D(k) + b_u1D(k)*delt ! BEP Changes
     ENDDO
 
  else !implicit
     
     k=kts
     !rho-weighted (drag in b-vector):
-    a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)
-    b(k)=one+dtz(k)*(kmdz(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)      &
-           & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                &
-           & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
-    c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)                             &
-           & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                &
-           & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
-    d(k)=u(k)  + dtz(k)*uoce*ust**2/wspd                           &
-           & - dtz(k)*rhoinv(k)*s_awu1(k+1)*onoff                  &
-           & + dtz(k)*rhoinv(k)*sd_awu1(k+1)*onoff                 &
-           & + sub_u(k)*delt + det_u(k)*delt
+    if (frc_urb .gt. zero) then
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)      &
+             & /vl1D(k)                                              &
+             & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                &
+             & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)               &
+             & - a_u1D(k)*delt
+       c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)           &
+             & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                &
+             & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)
+       d(k)=u(k) - dtz(k)*rhoinv(k)*s_awu1(k+1)*onoff*sf1D(k+1)/vl1D(k)                  &
+             & + dtz(k)*rhoinv(k)*sd_awu1(k+1)*onoff*sf1D(k+1)/vl1D(k)                 &
+             & + sub_u(k)*delt*sf1D(k) + det_u(k)*delt*sf1D(k)
+    else
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)
+       b(k)=one+dtz(k)*(kmdz(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)      &
+             & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                &
+             & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+       c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)                             &
+             & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                &
+             & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+       d(k)=u(k)  + dtz(k)*uoce*ust**2/wspd                           &
+             & - dtz(k)*rhoinv(k)*s_awu1(k+1)*onoff                  &
+             & + dtz(k)*rhoinv(k)*sd_awu1(k+1)*onoff                 &
+             & + sub_u(k)*delt + det_u(k)*delt
+    endif
 
     do k=kts+1,kte-1
-       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)                            &
-           &  + p5*dtz(k)*rhoinv(k)*s_aw1(k)*onoff                 &
-           &  + p5*dtz(k)*rhoinv(k)*sd_aw1(k)*onoff
-       b(k)=one+ dtz(k)*(kmdz(k)+kmdz(k+1))*rhoinv(k)              &
-           &  + p5*dtz(k)*rhoinv(k)*(s_aw1(k)-s_aw1(k+1))*onoff    &
-           &  + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)-sd_aw1(k+1))*onoff
-       c(k)=  - dtz(k)*kmdz(k+1)*rhoinv(k)                         &
-           &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff               &
-           &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
-       d(k)=u(k) + dtz(k)*rhoinv(k)*(s_awu1(k)-s_awu1(k+1))*onoff  &
-           &  - dtz(k)*rhoinv(k)*(sd_awu1(k)-sd_awu1(k+1))*onoff   &
-           &  + sub_u(k)*delt + det_u(k)*delt
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)            &
+           &  + p5*dtz(k)*rhoinv(k)*sf1D(k)*s_aw1(k)*onoff/vl1D(k)                 &
+           &  + p5*dtz(k)*rhoinv(k)*sf1D(k)*sd_aw1(k)*onoff/vl1D(k)
+       b(k)=one+ dtz(k)*(kmdz(k)*sf1D(k)+kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
+           &  + p5*dtz(k)*rhoinv(k)*(s_aw1(k)*sf1D(k)-s_aw1(k+1)*sf1D(k+1))*onoff/vl1D(k)    &
+           &  + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)*sf1D(k)-sd_aw1(k+1)*sf1D(k+1))*onoff/vl1D(k)  &
+           &  - a_u1D(k)*delt                                        ! BEP Changes
+       c(k)=  - dtz(k)*kmdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)       &
+           &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*sf1D(k+1)*onoff/vl1D(k)               &
+           &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*sf1D(k+1)*onoff/vl1D(k)
+       d(k)=u(k) + dtz(k)*rhoinv(k)*(s_awu1(k)*sf1D(k)-s_awu1(k+1)*sf1D(k+1))*onoff/vl1D(k)  &
+           &  - dtz(k)*rhoinv(k)*(sd_awu1(k)*sf1D(k)-sd_awu1(k+1)*sf1D(k+1))*onoff/vl1D(k)   &
+           &  + sub_u(k)*delt*sf1D(k) + det_u(k)*delt*sf1D(k)                      &
+           &  + b_u1D(k)*delt
     enddo
 
  endif
@@ -4218,49 +4297,76 @@ endif
     ! upcont(1) and dncont(1) are not used so they don't need to be set
 
     k=kts
-    a(1)=zero
-    b(1)=one + dtz(k)*(kmdz(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)
-    c(1)=    - dtz(k)*kmdz(k+1)*rhoinv(k)
-    d(1)=v(k)+ dtz(k)*voce*ust**2/wspd*rho(k)                      &
-             - dtz(k)*(upcont(k+1)+dncont(k+1))
+    if (frc_urb .gt. zero) then
+       a(1)=zero
+       b(1)=one + dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k)     &
+            &   - a_v1D(k)*delt
+       c(1)=    - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       d(1)=v(k) - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)
+    else
+       a(1)=zero
+       b(1)=one + dtz(k)*(kmdz(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)
+       c(1)=    - dtz(k)*kmdz(k+1)*rhoinv(k)
+       d(1)=v(k)+ dtz(k)*voce*ust**2/wspd*rho(k)                      &
+                - dtz(k)*(upcont(k+1)+dncont(k+1))
+    endif
 
     DO k=kts+1,kte-1
-       a(k)=   - dtz(k)*kmdz(k)*rhoinv(k)
-       b(k)=one+ dtz(k)*(kmdz(k)+kmdz(k+1))*rhoinv(k)
-       c(k)=   - dtz(k)*kmdz(k+1)*rhoinv(k)
-       d(k)=v(k) -dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) &
-           &  + sub_v(k)*delt + det_v(k)*delt
+       a(k)=   - dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+       b(k)=one+ dtz(k)*(kmdz(k)*sf1D(k)+kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
+           &   - a_v1D(k)*delt
+       c(k)=   - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       d(k)=v(k) -dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+           &  + sub_v(k)*delt*sf1D(k) + det_v(k)*delt*sf1D(k) + b_v1D(k)*delt                   ! BEP Changes
     ENDDO
 
  else !implicit
 
     k=kts
     !rho-weighted (drag in b-vector):
-    a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)
-    b(k)=one+dtz(k)*(kmdz(k+1) + rhosfc*ust**2/wspd)*rhoinv(k)    &
-        &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                 &
-        &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
-    c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)                            &
-        &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                 &
-        &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
-    d(k)=v(k)  + dtz(k)*voce*ust**2/wspd                          &
-        &  - dtz(k)*rhoinv(k)*s_awv1(k+1)*onoff                   &
-        &  + dtz(k)*rhoinv(k)*sd_awv1(k+1)*onoff                  &
-        &  + sub_v(k)*delt + det_v(k)*delt
+    if (frc_urb .gt. zero) then
+       !rho-weighted (drag in b-vector):
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)    &
+          &  /vl1D(k)                          &
+          &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                 &
+          &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                &
+          &  - a_v1D(k)*delt
+       c(k)=  -dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)          &
+          &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                 &
+          &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)
+       d(k)=v(k) - dtz(k)*rhoinv(k)*s_awv1(k+1)*onoff*sf1D(k+1)/vl1D(k)                  &
+          &  + dtz(k)*rhoinv(k)*sd_awv1(k+1)*onoff*sf1D(k+1)/vl1D(k)                  &
+          &  + sub_v(k)*delt*sf1D(k) + det_v(k)*delt*sf1D(k)
+    else
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)
+       b(k)=one+dtz(k)*(kmdz(k+1) + rhosfc*ust**2/wspd)*rhoinv(k)    &
+          &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                 &
+          &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+       c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)                            &
+          &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                 &
+          &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+       d(k)=v(k)  + dtz(k)*voce*ust**2/wspd                          &
+          &  - dtz(k)*rhoinv(k)*s_awv1(k+1)*onoff                   &
+          &  + dtz(k)*rhoinv(k)*sd_awv1(k+1)*onoff                  &
+          &  + sub_v(k)*delt + det_v(k)*delt
+    endif
 
     do k=kts+1,kte-1
-       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)                           &
-         & + p5*dtz(k)*rhoinv(k)*s_aw1(k)*onoff                   &
-         & + p5*dtz(k)*rhoinv(k)*sd_aw1(k)*onoff
-       b(k)=one+dtz(k)*(kmdz(k)+kmdz(k+1))*rhoinv(k)              &
-         & + p5*dtz(k)*rhoinv(k)*(s_aw1(k)-s_aw1(k+1))*onoff      &
-         & + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)-sd_aw1(k+1))*onoff
-       c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)                         &
-         & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                 &
-         & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
-       d(k)=v(k) + dtz(k)*rhoinv(k)*(s_awv1(k)-s_awv1(k+1))*onoff &
-         & - dtz(k)*rhoinv(k)*(sd_awv1(k)-sd_awv1(k+1))*onoff     &
-         & + sub_v(k)*delt + det_v(k)*delt
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)           &
+         & + p5*dtz(k)*rhoinv(k)*sf1D(k)*s_aw1(k)*onoff/vl1D(k)                   &
+         & + p5*dtz(k)*rhoinv(k)*sf1D(k)*sd_aw1(k)*onoff/vl1D(k)
+       b(k)=one+dtz(k)*(kmdz(k)*sf1D(k)+kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k)  &
+         & + p5*dtz(k)*rhoinv(k)*(s_aw1(k)*sf1D(k)-s_aw1(k+1)*sf1D(k+1))*onoff/vl1D(k)      &
+         & + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)*sf1D(k)-sd_aw1(k+1)*sf1D(k+1))*onoff/vl1D(k)    &
+         & - a_v1D(k)*delt                                          ! BEP Changes
+       c(k)=  -dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)       &
+         & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                 &
+         & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)
+       d(k)=v(k) + dtz(k)*rhoinv(k)*(s_awv1(k)*sf1D(k)-s_awv1(k+1)*sf1D(k+1))*onoff/vl1D(k) &
+         & - dtz(k)*rhoinv(k)*(sd_awv1(k)*sf1D(k)-sd_awv1(k+1)*sf1D(k+1))*onoff/vl1D(k)     &
+         & + sub_v(k)*delt*sf1D(k) + det_v(k)*delt*sf1D(k)                        &
+         & + b_v1D(k)*delt 
     enddo
  endif
 !! no flux at the top
@@ -4305,54 +4411,86 @@ endif
     ! upcont(1) and dncont(1) are not used so they don't need to be set
 
     k=kts
-    a(1)=zero
-    b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
-    c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
-    d(1)=thl(k)+dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt              &
-         - dtz(k)*(upcont(k+1)+dncont(k+1))                            &
-         + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt
+    if (frc_urb .gt. zero) then
+       a(1)=zero
+       b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       d(1)=thl(k) + tcd(k)*delt*sf1D(k)              &
+             - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)                            &
+             + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)       &
+             + b_t1D(k)*delt
+    else
+       a(1)=zero
+       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
+       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
+       d(1)=thl(k)+dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt              &
+             - dtz(k)*(upcont(k+1)+dncont(k+1))                            &
+             + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt
+    endif
 
     DO k=kts+1,kte-1
-       a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
-       b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
-       c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-       d(k)=thl(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) &
-           &  + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt
+       a(k)=   - dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+       b(k)=one+ dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
+           &   - a_t1D(k)*delt                                            ! BEP Changes
+       c(k)=   - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       d(k)=thl(k)-dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+           &  + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)   &
+           &  + b_t1D(k)*delt     
     ENDDO
 
  else !implicit
     
     k=kts
-!rho-weighted: rhosfc*x*rhoinv(k)
-    a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
-    b(k)=1.+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)             &
-       &   - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
-       &   - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-    c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                       &
-       &   - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
-       &   - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-    d(k)=thl(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
-!    d(k)=thl_tot1(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
-       &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)                  &
-       &   + dtz(k)*rhoinv(k)*sd_awthl1(k+1)                 &
-       &   + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt
+    !rho-weighted: rhosfc*x*rhoinv(k)
+    if (frc_urb .gt. zero) then
+        !rho-weighted: rhosfc*x*rhoinv(k)
+        a(k)=  -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+        b(k)=1.+dtz(k)*(khdz(k+1)*sf1D(k+1)+khdz(k)*sf1D(k))*rhoinv(k)/vl1D(k) & ! BEP Changes
+           &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                  &
+           &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)                 
+        c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)     &
+           &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                  &
+           &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+        d(k)=thl(k) + tcd(k)*delt*sf1D(k)                                &
+     !    d(k)=thl_tot1(k) + tcd(k)*delt*sf1D(k)  &
+           &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)*sf1D(k+1)/vl1D(k)                  &
+           &   + dtz(k)*rhoinv(k)*sd_awthl1(k+1)*sf1D(k+1)/vl1D(k)                 &
+           &   + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)   &
+           &   + b_t1D(k)*delt
+    else
+       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
+       b(k)=1.+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)             &
+          &   - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
+          &   - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+       c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                       &
+          &   - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
+          &   - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+       d(k)=thl(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
+   !     d(k)=thl_tot1(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
+          &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)                  &
+          &   + dtz(k)*rhoinv(k)*sd_awthl1(k+1)                 &
+          &   + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt
+    endif
 
     do k=kts+1,kte-1
-       a(k)= -dtz(k)*khdz(k)*rhoinv(k)                       &
-       &   + p5*dtz(k)*rhoinv(k)*s_aw1(k)                    &
-       &   + p5*dtz(k)*rhoinv(k)*sd_aw1(k)
-       b(k)=1.+dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)          &
-       &   + p5*dtz(k)*rhoinv(k)*(s_aw1(k)-s_aw1(k+1))       &
-       &   + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)-sd_aw1(k+1))
-       c(k)= -dtz(k)*khdz(k+1)*rhoinv(k)                     &
-       &   - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
-       &   - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-       d(k)=thl(k) + tcd(k)*delt                             &
+       a(k)= -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)       &
+       &   + p5*dtz(k)*rhoinv(k)*sf1D(k)*s_aw1(k)/vl1D(k)                    &
+       &   + p5*dtz(k)*rhoinv(k)*sf1D(k)*sd_aw1(k)/vl1D(k)
+       b(k)=1.+dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k) &
+       &   / vl1D(k)                     &
+       &   + p5*dtz(k)*rhoinv(k)*(s_aw1(k)*sf1D(k)-s_aw1(k+1)*sf1D(k+1))/vl1D(k)       &
+       &   + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)*sf1D(k)-sd_aw1(k+1)*sf1D(k+1))/vl1D(k)     &
+       &   - a_t1D(k)*delt                                     ! BEP Changes
+       c(k)= -dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)   &
+       &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                  &
+       &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+       d(k)=thl(k) + tcd(k)*delt*sf1D(k)                             &
 !       d(k)=thl_tot1(k) + tcd(k)*delt                             &
-       &   + dtz(k)*rhoinv(k)*(s_awthl1(k)-s_awthl1(k+1))    &
-       &   - dtz(k)*rhoinv(k)*(sd_awthl1(k)-sd_awthl1(k+1))  &
-       &   +     diss_heat(k)*delt                           &
-       &   +     sub_thl(k)*delt + det_thl(k)*delt
+       &   + dtz(k)*rhoinv(k)*(s_awthl1(k)*sf1D(k)-s_awthl1(k+1)*sf1D(k+1))/vl1D(k)    &
+       &   - dtz(k)*rhoinv(k)*(sd_awthl1(k)*sf1D(k)-sd_awthl1(k+1)*sf1D(k+1))/vl1D(k)  &
+       &   +     diss_heat(k)*delt*sf1D(k)                           &
+       &   +     sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)           &
+       &   + b_t1D(k)*delt
     enddo
  endif
 !! no flux at the top
@@ -4402,49 +4540,78 @@ IF (bl_mynn_mixqt > 0) THEN
     ! upcont(1) and dncont(1) are not used so they don't need to be set
 
     k=kts
-    a(1)=zero
-    b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
-    c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
-    d(1)=sqw(k)+dtz(k)*rhosfc*flq*rhoinv(k) + qcd(k)*delt              &
-         - dtz(k)*(upcont(k+1)+dncont(k+1))                            &
-         + sub_sqv(k)*delt + det_sqv(k)*delt
+    if (frc_urb .gt. zero) then
+       a(1)=zero
+       b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       d(1)=sqw(k) + qcd(k)*delt*sf1D(k)              &
+             - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)                            &
+             + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)                           &
+             + b_q1D(k)*delt
+    else
+       a(1)=zero
+       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
+       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
+       d(1)=sqw(k)+dtz(k)*rhosfc*flq*rhoinv(k) + qcd(k)*delt              &
+             - dtz(k)*(upcont(k+1)+dncont(k+1))                            &
+             + sub_sqv(k)*delt + det_sqv(k)*delt
+    endif
 
     DO k=kts+1,kte-1
-       a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
-       b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
-       c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-       d(k)=sqw(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) &
-           &  + sub_sqv(k)*delt + det_sqv(k)*delt
+       a(k)=   - dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+       b(k)=one+ dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
+           &  - a_q1D(k)*delt   ! BEP Changes  
+       c(k)=   - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       d(k)=sqw(k)-dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+           &  + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k) + b_q1D(k)*delt       ! BEP Changes
     ENDDO
 
  else !implicit
 
     k=kts
     !rho-weighted:
-    a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
-    b(k)=one+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)         &
-       & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                 &
-       & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-    c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                    &
-       & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                 &
-       & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-    d(k)=sqw(k)  + dtz(k)*rhosfc*flq*rhoinv(k) + qcd(k)*delt &
-       &  - dtz(k)*rhoinv(k)*s_awqt1(k+1)                 &
-       &  + dtz(k)*rhoinv(k)*sd_awqt1(k+1)
+    if (frc_urb .gt. zero) then
+       !rho-weighted:
+       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+       b(k)=one+dtz(k)*(khdz(k+1)*sf1D(k+1)+khdz(k)*sf1D(k))*rhoinv(k)/vl1D(k)         &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                 &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+       c(k)=  -dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)                    &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                 &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+       d(k)=sqw(k) + qcd(k)*delt*sf1D(k) &
+          &  - dtz(k)*rhoinv(k)*s_awqt1(k+1)*sf1D(k+1)/vl1D(k)                 &
+          &  + dtz(k)*rhoinv(k)*sd_awqt1(k+1)*sf1D(k+1)/vl1D(k)                &
+          &  + b_q1D(k)*delt
+    else
+       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
+       b(k)=one+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)         &
+          & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                 &
+          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+       c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                    &
+          & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                 &
+          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+       d(k)=sqw(k)  + dtz(k)*rhosfc*flq*rhoinv(k) + qcd(k)*delt &
+          &  - dtz(k)*rhoinv(k)*s_awqt1(k+1)                 &
+          &  + dtz(k)*rhoinv(k)*sd_awqt1(k+1)
+    endif
 
     do k=kts+1,kte-1
-       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)                   &
-       & + p5*dtz(k)*rhoinv(k)*s_aw1(k)                   &
-       & + p5*dtz(k)*rhoinv(k)*sd_aw1(k)
-       b(k)=one+dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)      &
-       & + p5*dtz(k)*rhoinv(k)*(s_aw1(k)-s_aw1(k+1))      &
-       & + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)-sd_aw1(k+1))
-       c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                 &
-       & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                 &
-       & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-       d(k)=sqw(k) + qcd(k)*delt                          &
-       & + dtz(k)*rhoinv(k)*(s_awqt1(k)-s_awqt1(k+1))     &
-       & - dtz(k)*rhoinv(k)*(sd_awqt1(k)-sd_awqt1(k+1))
+       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)   &
+       & + p5*dtz(k)*rhoinv(k)*s_aw1(k)*sf1D(k)/vl1D(k)                   &
+       & + p5*dtz(k)*rhoinv(k)*sd_aw1(k)*sf1D(k)/vl1D(k)
+       b(k)=one+dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)      &
+       & /vl1D(k)                    &
+       & + p5*dtz(k)*rhoinv(k)*(s_aw1(k)*sf1D(k)-s_aw1(k+1)*sf1D(k+1))/vl1D(k)      &
+       & + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)*sf1D(k)-sd_aw1(k+1)*sf1D(k+1))/vl1D(k)    &
+       & - a_q1D(k)*delt                                    ! BEP Changes
+       c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k) &
+       & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*sf1D(k+1)/vl1D(k)                 &
+       & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*sf1D(k+1)/vl1D(k)
+       d(k)=sqw(k) + qcd(k)*delt*sf1D(k)                          &
+       & + dtz(k)*rhoinv(k)*(s_awqt1(k)*sf1D(k)-s_awqt1(k+1)*sf1D(k+1))/vl1D(k)     &
+       & - dtz(k)*rhoinv(k)*(sd_awqt1(k)*sf1D(k)-sd_awqt1(k+1)*sf1D(k+1))/vl1D(k)   &
+       & + b_q1D(k)*delt  
     enddo
 endif
 !! no flux at the top
@@ -4587,51 +4754,81 @@ IF (bl_mynn_mixqt == 0) THEN
       ! upcont(1) and dncont(1) are not used so they don't need to be set
 
       k=kts
-      a(1)=zero
-      b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
-      c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
-      d(1)=sqv(k)+dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt             &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))			   &    
-          &    + sub_sqv(k)*delt + det_sqv(k)*delt
+      if (frc_urb .gt. zero) then
+          a(1)=zero
+          b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+          c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+          d(1)=sqv(k)+ qcd(k)*delt*sf1D(k)     &
+             &    - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)			          &    
+             &    + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)                 &
+             &    + b_q1D(k)*delt
+      else
+         a(1)=zero
+         b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
+         c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
+         d(1)=sqv(k)+dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt             &
+            &    - dtz(k)*(upcont(k+1)+dncont(k+1))			   &    
+            &    + sub_sqv(k)*delt + det_sqv(k)*delt
+       endif
 
       DO k=kts+1,kte-1
-         a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
-         b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
-         c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=sqv(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) &
-             &   + sub_sqv(k)*delt + det_sqv(k)*delt
+          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+         b(k)=one+ dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
+             &   - a_q1D(k)*delt
+         c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)
+         d(k)=sqv(k)-dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+             &   + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k) + b_q1D(k)*delt ! BEP Changes
       ENDDO
 
    else !implicit 
 
       k=kts
       !rho-weighted:
-      a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
-      b(k)=one+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)        &
-      & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                   &
-      & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-      c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                   &
-      & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                   &
-      & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-      d(k)=sqv(k)  + dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt &
-      & - dtz(k)*rhoinv(k)*s_awqv1(k+1)                    &
-      & + dtz(k)*rhoinv(k)*sd_awqv1(k+1)                   &
-      & + sub_sqv(k)*delt + det_sqv(k)*delt
+       if (frc_urb .gt. zero) then
+          a(k)=  -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
+          b(k)=one+dtz(k)*(khdz(k+1)*sf1D(k+1)+khdz(k)*sf1D(k))*rhoinv(k)        &
+          & / vl1D(k)                                          &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                   &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+          c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k) &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                   &
+          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+          d(k)=sqv(k) + qcd(k)*delt*sf1D(k)        &
+          & - dtz(k)*rhoinv(k)*s_awqv1(k+1)*sf1D(k+1)/vl1D(k)                    &
+          & + dtz(k)*rhoinv(k)*sd_awqv1(k+1)*sf1D(k+1)/vl1D(k)                   &
+          & + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)               &
+          & + b_q1D(k)*delt
+       else
+         a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
+         b(k)=one+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)        &
+         & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                   &
+         & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+         c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                   &
+         & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                   &
+         & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+         d(k)=sqv(k)  + dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt &
+         & - dtz(k)*rhoinv(k)*s_awqv1(k+1)                    &
+         & + dtz(k)*rhoinv(k)*sd_awqv1(k+1)                   &
+         & + sub_sqv(k)*delt + det_sqv(k)*delt
+       endif
 
       do k=kts+1,kte-1
-         a(k)=  -dtz(k)*khdz(k)*rhoinv(k)                  &
-         & + p5*dtz(k)*rhoinv(k)*s_aw1(k)                  &
-         & + p5*dtz(k)*rhoinv(k)*sd_aw1(k)
-         b(k)=one+dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)     &
-         & + p5*dtz(k)*rhoinv(k)*(s_aw1(k)-s_aw1(k+1))     &
-         & + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)-sd_aw1(k+1))
-         c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                &
-         & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                &
-         & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-         d(k)=sqv(k) + qcd(k)*delt                         &
-         & + dtz(k)*rhoinv(k)*(s_awqv1(k)-s_awqv1(k+1))    &
-         & - dtz(k)*rhoinv(k)*(sd_awqv1(k)-sd_awqv1(k+1))  &
-         & + sub_sqv(k)*delt + det_sqv(k)*delt
+         a(k)=  -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)  &
+         & + p5*dtz(k)*rhoinv(k)*sf1D(k)*s_aw1(k)/vl1D(k)                  &
+         & + p5*dtz(k)*rhoinv(k)*sf1D(k)*sd_aw1(k)/vl1D(k)
+         b(k)=one+dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)     &
+         & / vl1D(k)                   &
+         & + p5*dtz(k)*rhoinv(k)*(s_aw1(k)*sf1D(k)-s_aw1(k+1)*sf1D(k+1))/vl1D(k)     &
+         & + p5*dtz(k)*rhoinv(k)*(sd_aw1(k)*sf1D(k)-sd_aw1(k+1)*sf1D(k+1))/vl1D(k)   &
+         & - a_q1D(k)*delt                                   ! BEP Changes
+         c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k) &
+         & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                &
+         & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+         d(k)=sqv(k) + qcd(k)*delt*sf1D(k)                         &
+         & + dtz(k)*rhoinv(k)*(s_awqv1(k)*sf1D(k)-s_awqv1(k+1)*sf1D(k+1))/vl1D(k)    &
+         & - dtz(k)*rhoinv(k)*(sd_awqv1(k)*sf1D(k)-sd_awqv1(k+1)*sf1D(k+1))/vl1D(k)  &
+         & + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)             &
+         & + b_q1D(k)*delt   
       enddo
    endif
    
