@@ -109,10 +109,10 @@
                   bl_mynn_cloudmix  , bl_mynn_mixqt     , bl_mynn_edmf_dd    , bl_mynn_ess          &
 #if(WRF_CHEM == 1)
                   ,mix_chem         , chem3d            , vd3d               , nchem              , &
-                  kdvel             , ndvel             , num_vert_mix                              &
-!                  frp_mean          , emis_ant_no       , enh_mix                                  & !to be included soon
+                  kdvel             , ndvel             , num_vert_mix                            , &
+!                  frp_mean          , emis_ant_no       , enh_mix                                   & !to be included soon
 #endif            
-                  ,sf_urban_physics  , frc_urb2d         , a_u_bep            , a_v_bep           , & ! BEP Changes
+                  sf_urban_physics  , frc_urb2d         , a_u_bep           , a_v_bep             , & ! BEP Changes
                   a_t_bep           , a_q_bep           , a_e_bep                                 , &
                   b_u_bep           , b_v_bep           , b_t_bep                                 , &
                   b_q_bep           , b_e_bep           , dlg_bep           , dl_u_bep            , &
@@ -181,7 +181,7 @@ integer, intent(in), optional :: sf_urban_physics ! BEP Changes
        exch_h, exch_m
 
  real(kind_phys), dimension(ims:ime,jms:jme), intent(in), optional :: frc_urb2d ! BEP Changes
- real(kind_phys)                                                   :: frc_urb   ! BEP Changes
+ real(kind_phys), optional                                         :: frc_urb   ! BEP Changes
 
 !optional 3D arrays
  real(kind_phys), dimension(ims:ime,kms:kme,jms:jme), optional, intent(inout) ::  &
@@ -660,7 +660,7 @@ integer, intent(in), optional :: sf_urban_physics ! BEP Changes
             frp             = frp1          , vdep        = vd            , settle1     = settle1      , &
 !#endif
 ! ! ! if(sf_urban_physics>=2)
-            ,sf_urban_physics=sf_urban_physics                             , frc_urb     = frc_urb      , &   ! BEP Changes
+            sf_urban_physics=sf_urban_physics                             , frc_urb     = frc_urb      , &   ! BEP Changes
             a_u1d            = a_u1d        , a_v1d       = a_v1d         , a_t1d       = a_t1d        , &
             a_q1d            = a_q1d        , a_e1D       = a_e1D                                      , &
             b_u1D            = b_u1d        , b_v1D       = b_v1d         , b_t1D       = b_t1d        , &
