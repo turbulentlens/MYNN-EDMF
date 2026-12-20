@@ -1162,8 +1162,8 @@ contains
        &            edmf_w1,edmf_a1,                          &
        &            edmf_w_dd1,edmf_a_dd1,                    &
        &            INITIALIZE_QKE,                           &
-       &            dl_u1D, dlg1D,                            & ! BEP Changes
-       &            spp_pbl,pattern_spp_pbl1                  )
+       &            spp_pbl,pattern_spp_pbl1,                 &
+       &            dl_u1D, dlg1D                             ) ! BEP Changes
 !
 !-------------------------------------------------------------------
     use module_bl_mynnedmf_common, only: b1,b2,gtr,karman,    &
@@ -1883,14 +1883,13 @@ contains
            !el_unstab = sqrt( els**2/(one + (els**2/elt**2)))
            !non-squared blending:
            el_unstab = els/(one + (els1/elt))
+           el(k)     = min(el_unstab, elb)
+
            ! BEP Changes JC 02/2026
            ! In presence of buildings, incorporate building eddy length
            if ( dl_u1D(k).gt.0.0 ) then
-               el_unstab = el_unstab/ (one + ( el_unstab/ dl_u1D(k) )) ! Test unstable blending
+               el(k) = el(k)/ (one + ( el(k)/ dl_u1D(k) )) ! Test unstable blending
            endif
-
-           el(k)     = min(el_unstab, elb)
-           
            
 
            el(k)     = min(el(k), elf)  !elf can be smaller than elb in upper pbl
@@ -3183,15 +3182,16 @@ if (bl_mynn_edmf > 1) then
     b(1)=one + dtz(k)*kqdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k) + bp(k)*delt*sf1D(k) ! BEP Changes
     c(1)=    - dtz(k)*kqdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
     d(1)=max(qkemin, qke(k)) + rp(k)*delt*sf1D(k)                        &
-        &    - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k) + two*b_e1D(k)*delt ! BEP Changes
+        &    - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k) + b_e1D(k)*delt ! BEP Changes
 
     DO k=kts+1,kte-1
        a(k)=   - dtz(k)*kqdz(k)*rhoinv(k) * sf1D(k)/vl1D(k)                           ! BEP Changes
        b(k)=one+ dtz(k)*(kqdz(k)*sf1D(k)+kqdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
-          &    + bp(k)*delt*sf1D(k) - two*a_e1D(k)*delt                                           ! BEP Changes
+          &    + bp(k)*delt*sf1D(k) - a_e1D(k)*delt                                           ! BEP Changes
        c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)                         ! BEP Changes
        d(k)=max(qkemin, qke(k)) + rp(k)*delt*sf1D(k)                     &
-          &    - dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) + two*b_e1D(k)*delt ! BEP Changes
+          &    - dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)    &
+          &    - dncont(k)*sf1D(k))/vl1D(k) + b_e1D(k)*delt ! BEP Changes
     ENDDO
 
 else !implicit
@@ -3206,12 +3206,12 @@ else !implicit
       b(k)=1. + dtz(k)*(kqdz(k)*sf1D(k)+kqdz(k+1)*sf1D(k+1))*rhoinv(k)   &
           &     /vl1D(k)                                         & ! BEP Changes
           &   + 0.5*dtz(k)*rhoinv(k)*(s_aw1(k)*sf1D(k)-s_aw1(k+1)*sf1D(k+1))*onoff/vl1D(k) &
-          &   + bp(k)*delt*sf1D(k) - two*a_e1D(k)*delt                         ! BEP Changes
+          &   + bp(k)*delt*sf1D(k) - a_e1D(k)*delt                         ! BEP Changes
       c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)     &
           &   - 0.5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)
       d(k)=rp(k)*delt*sf1D(k) + qke(k)                                   &
           &   + dtz(k)*rhoinv(k)*(s_awqke1(k)*sf1D(k)                    &
-          &   - s_awqke1(k+1)*sf1D(k+1))*onoff/vl1D(k) + two*b_e1D(k)*delt           ! BEP Changes
+          &   - s_awqke1(k+1)*sf1D(k+1))*onoff/vl1D(k) + b_e1D(k)*delt           ! BEP Changes
    ENDDO
 endif
 
