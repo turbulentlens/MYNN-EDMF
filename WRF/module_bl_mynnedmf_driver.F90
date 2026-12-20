@@ -109,7 +109,7 @@
                   bl_mynn_cloudmix  , bl_mynn_mixqt     , bl_mynn_edmf_dd    , bl_mynn_ess          &
 #if(WRF_CHEM == 1)
                   ,mix_chem         , chem3d            , vd3d               , nchem              , &
-                  kdvel             , ndvel             , num_vert_mix                              &
+                  kdvel             , ndvel             , num_vert_mix                            , &
 !                  frp_mean          , emis_ant_no       , enh_mix                                , & !to be included soon
 #endif            
                   sf_urban_physics  , frc_urb2d         , a_u_bep            , a_v_bep            , & ! BEP Changes
@@ -256,7 +256,7 @@ integer, intent(in), optional :: sf_urban_physics ! BEP Changes
  real(kind=kind_phys),dimension(kts:kte,nscalars):: scalars 
 
 ! Urban 1D Arrays
- real(kind_phys), dimension(kts:kte) ::                                           & ! BEP Changes
+ real(kind_phys), dimension(kts:kte), optional, intent(in) ::                                           & ! BEP Changes
          & a_u1D,a_v1D,a_t1D,a_q1D,a_e1D,b_u1D,b_v1D,b_t1D,b_q1D,b_e1D,           &
          & sf1D,vl1D,dl_u1D, dlg1D     
 !MYNN-2D

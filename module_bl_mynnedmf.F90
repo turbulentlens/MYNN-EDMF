@@ -574,7 +574,7 @@ contains
             &edmf_w_dd1,edmf_a_dd1,         &
             &initialize_qke,                &
             &spp_pbl,pattern_spp_pbl1,      &
-            &dl_u1D, dlg1D,                 ) ! BEP Changes
+            &dl_u1D, dlg1D                  ) ! BEP Changes
 
        if (.not.restart) then
           !initialize qke_adv array if using advection
