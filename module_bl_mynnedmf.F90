@@ -215,7 +215,14 @@ contains
              FLAG_QC            , FLAG_QI           , FLAG_QNC          , &
              FLAG_QNI           , FLAG_QS           , FLAG_QNWFA        , &
              FLAG_QNIFA         , FLAG_QNBCA        , FLAG_OZONE        , &
-             KTS                , KTE               , errmsg, errflg      )
+             KTS                , KTE               , errmsg, errflg    , &
+             sf_urban_physics   , frc_urb                               , &  ! BEP Changes
+             a_u1D              , a_v1D             , a_t1D             , &
+             a_q1d              , a_e1D                                 , &
+             b_u1D              , b_v1D             , b_t1D             , &
+             b_q1D              , b_e1d                                 , &
+             sf1D               , vl1D              , dl_u1D            , &
+             dlg1D                                                        )  ! End Changes
 
 !-------------------------------------------------------------------
  use module_bl_mynnedmf_common, only: cp,xlvcp,xlscp,p608,p1000mb,rcp,&
@@ -240,6 +247,7 @@ contains
  integer, intent(in) :: bl_mynn_mixqt
  integer, intent(in) :: bl_mynn_ess
  real(kind_phys), intent(in) :: bl_mynn_closure
+ integer, intent(in) :: sf_urban_physics ! BEP Changes
 
  logical, intent(in) :: FLAG_QI,FLAG_QNI,FLAG_QC,FLAG_QNC,&
                         FLAG_QNWFA,FLAG_QNIFA,FLAG_QNBCA, &
@@ -273,6 +281,7 @@ contains
  real(kind_phys) :: psig_bl,psig_shcu,rmol,rmolh
  integer :: imd,jmd
  integer :: k,kproblem
+ real,  intent(in), optional    :: frc_urb   ! BEP Changes
 
 !column variables (all end with a "1")
  real(kind_phys), dimension(kts:kte), intent(in)      ::            &
@@ -290,6 +299,10 @@ contains
        qwt1,qshear1,qbuoy1,qdiss1,dqke1
  real(kind_phys), dimension(kts:kte), intent(out)     ::            & !interface
        kh1,km1
+
+ real(kind_phys), dimension(kts:kte), optional, intent(in)   ::          & ! BEP Changes
+         & a_u1D,a_v1D,a_t1D,a_q1D,a_e1D,b_u1D,b_v1D,b_t1D,b_q1D,b_e1D,  &
+         & dl_u1D,sf1D,vl1D,dlg1D
 !local
  real(kind_phys), dimension(kts:kte)                  ::            &
        qc_bl1_old,qi_bl1_old,cldfra_bl1_old,dummy1,dummy2,          &
@@ -560,7 +573,8 @@ contains
             &edmf_w1,edmf_a1,               &
             &edmf_w_dd1,edmf_a_dd1,         &
             &initialize_qke,                &
-            &spp_pbl,pattern_spp_pbl1       )
+            &spp_pbl,pattern_spp_pbl1,       &
+            &dl_u1D, dlg1D,                 ) ! BEP Changes
 
        if (.not.restart) then
           !initialize qke_adv array if using advection
