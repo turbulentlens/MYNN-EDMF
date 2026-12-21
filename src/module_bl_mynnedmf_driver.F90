@@ -137,8 +137,12 @@
                   chem3d            , settle3d          , vd3d               ,                      &
                   frp_mean          , emis_ant_no       ,                                           &
                   !ccpp error handling
-                  errmsg            , errflg                                                        &
-               )
+                  errmsg            , errflg                                                       , &
+                  sf_urban_physics  , frc_urb2d         , a_u_bep           , a_v_bep             , & ! BEP Changes
+                  a_t_bep           , a_q_bep           , a_e_bep                                 , &
+                  b_u_bep           , b_v_bep           , b_t_bep                                 , &
+                  b_q_bep           , b_e_bep           , dlg_bep           , dl_u_bep            , &
+                  sf_bep            , vl_bep                                                        ) ! End BEP Changes
 
 !=================================================================================================================
  use module_bl_mynnedmf_common,only: kind_phys,zero,one
@@ -191,6 +195,7 @@
 
  real(kind_phys),intent(in):: &
     delt                 !
+ integer, intent(in), optional :: sf_urban_physics ! BEP Changes
 
  real(kind_phys),intent(in),dimension(ims:ime,jms:jme):: &
     dx,                 &!
@@ -241,6 +246,8 @@
 !--- inout arguments:
  integer,intent(inout),dimension(ims:ime,jms:jme):: &
     kpbl
+ real(kind_phys), dimension(ims:ime,jms:jme), intent(in), optional :: frc_urb2d ! BEP Changes
+ real(kind_phys), optional                                         :: frc_urb   ! BEP Changes
 
  real(kind_phys),intent(inout),dimension(ims:ime,jms:jme):: &
     pblh          !
@@ -300,6 +307,11 @@
     wspd160,     &!
     maxcldfra,   &!
     maxcldfra_pbl
+
+ real(kind_phys), dimension(ims:ime,kms:kme,jms:jme), optional ::                 & ! BEP Changes
+       & a_u_bep,a_v_bep,a_t_bep,a_q_bep,a_e_bep,                &
+       & b_u_bep,b_v_bep,b_t_bep,b_q_bep,b_e_bep,                &
+       & dlg_bep,dl_u_bep,sf_bep,vl_bep
 
 !--- output arguments:
  character(len=*),intent(out):: &
@@ -405,6 +417,11 @@
  real(kind_phys),dimension(kts:kte):: &
     sqv1,sqc1,sqi1,sqs1
 
+ ! Urban 1D Arrays
+ real(kind_phys), dimension(kts:kte), optional, intent(in) ::                                           & ! BEP Changes
+         & a_u1D,a_v1D,a_t1D,a_q1D,a_e1D,b_u1D,b_v1D,b_t1D,b_q1D,b_e1D,           &
+         & sf1D,vl1D,dl_u1D, dlg1D     
+
 !-----------------------------------------------------------------------------------------------------------------
  !for debug printing, set to true
  logical, parameter:: debug = .false.
@@ -448,6 +465,21 @@
  else
     mix_chem1 = .false.
  endif
+ !inintialize the urban arrays: ! BEP Changes
+ sf1D  =1.
+ vl1D  =1.
+ a_u1D =0.
+ a_v1D =0.
+ a_t1D =0.
+ a_q1D =0.
+ a_e1D =0.
+ b_u1D =0.
+ b_v1D =0.
+ b_t1D =0.
+ b_q1D =0.
+ b_e1D =0.
+ dlg1D =0.
+ dl_u1D=0. ! End changes
 
  !---------------------------------------
  !Begin looping in the i- and j-direction
@@ -606,7 +638,44 @@
           qoz1(k) = qoz(i,k,j)
        enddo
     endif
-
+    if(sf_urban_physics > 1)then                        ! BEP Changes
+         frc_urb=frc_urb2d(i,j)
+         !Update urban arrays with incoming information
+         do k=kts,kte
+            a_q1D(k)=a_q_bep(i,k,j)
+            b_q1D(k)=b_q_bep(i,k,j)
+            a_t1D(k)=a_t_bep(i,k,j) * (1 + 0.61*a_q1D(k)) ! JC - Conv. to virt. pot. temp.
+            b_t1D(k)=b_t_bep(i,k,j) * (1 + 0.61*b_q1D(k))
+            a_u1D(k)=a_u_bep(i,k,j)
+            b_u1D(k)=b_u_bep(i,k,j)
+            a_v1D(k)=a_v_bep(i,k,j)
+            b_v1D(k)=b_v_bep(i,k,j)
+            a_e1D(k)=2.0 * a_e_bep(i,k,j) ! Convert to QKE
+            b_e1D(k)=2.0 * b_e_bep(i,k,j)
+            dlg1D(k)= dlg_bep(i,k,j) 
+            dl_u1D(k)=dl_u_bep(i,k,j)
+            if((1.-frc_urb).lt.1.)dl_u1D(k)=dl_u1D(k)/frc_urb
+            vl1D(k)=vl_bep(i,k,j)
+            sf1D(k)=sf_bep(i,k,j)
+         enddo
+         else
+         do k=kts,kte
+            a_t1D(k)=0.
+            b_t1D(k)=0.
+            a_u1D(k)=0.
+            b_u1D(k)=0.
+            a_v1D(k)=0.
+            b_v1D(k)=0.
+            a_q1D(k)=0.
+            b_q1D(k)=0.
+            a_e1D(k)=0.
+            b_e1D(k)=0.
+            dlg1D(k)=0.
+            dl_u1D(k)=0.
+            vl1D(k)=1.
+            sf1D(k)=1.
+         enddo
+    endif
     do k = kts,kte
        rqcblten1(k)    = zero
        rqiblten1(k)    = zero
@@ -752,6 +821,15 @@
             ndvel           = ndvel1        , chem1       = chem1         , emis_ant_no = emisant_no1  , &
             frp             = frp1          , vdep        = vd1           , settle1     = settle1      , &
             nscalars        = nscalars      , scalars     = scalars       ,                              &
+            ! ! ! if(sf_urban_physics>=2)
+            sf_urban_physics=sf_urban_physics                             , frc_urb     = frc_urb      , &   ! BEP Changes
+            a_u1d            = a_u1d        , a_v1d       = a_v1d         , a_t1d       = a_t1d        , &
+            a_q1d            = a_q1d        , a_e1D       = a_e1D                                      , &
+            b_u1D            = b_u1d        , b_v1D       = b_v1d         , b_t1D       = b_t1d        , &
+            b_q1D            = b_q1d        , b_e1d       = b_e1d                                      , &
+            sf1D             = sf1d         , vl1D        = vl1d          , dl_u1D      = dl_u1D       , &   
+            dlg1D            = dlg1D        ,                                                            & ! End Changes
+! ! ! endif
             bl_mynn_tkeadvect  = bl_mynn_tkeadvect    , &
             tke_budget         = tke_budget           , &
             bl_mynn_cloudpdf   = bl_mynn_cloudpdf     , &
