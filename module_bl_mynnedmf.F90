@@ -4327,12 +4327,12 @@ END IF
     !stability criteria for implicit mf
     if (bl_mynn_edmf == 1) then
        DO k=kts+1,kte-1
-          khdz(k) = max(khdz(k),  p5*(s_aw1(k) +sd_aw1(k)))
+          khdz(k) = max(khdz(k),  p5*(s_aw1(k) +abs(sd_aw1(k))))
           khdz(k) = max(khdz(k), -p5*(s_aw1(k) -s_aw1(k+1))  &
-                                 -p5*(sd_aw1(k)-sd_aw1(k+1)) )
-          kmdz(k) = max(kmdz(k),  p5*(s_aw1(k) +sd_aw1(k)))
+                                 -p5*(abs(sd_aw1(k))-abs(sd_aw1(k+1))) )
+          kmdz(k) = max(kmdz(k),  p5*(s_aw1(k) +abs(sd_aw1(k))))
           kmdz(k) = max(kmdz(k), -p5*(s_aw1(k) -s_aw1(k+1))  &
-                                 -p5*(sd_aw1(k)-sd_aw1(k+1)) )
+                                 -p5*(abs(sd_aw1(k))-abs(sd_aw1(k+1))) )
        ENDDO
     endif
 
@@ -4422,7 +4422,7 @@ END IF
            &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*sf1D(k+1)*onoff/vl1D(k)               &
            &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*sf1D(k+1)*onoff/vl1D(k)
        d(k)=u(k) + dtz(k)*rhoinv(k)*(s_awu1(k)*sf1D(k)-s_awu1(k+1)*sf1D(k+1))*onoff/vl1D(k)  &
-           &  - dtz(k)*rhoinv(k)*(sd_awu1(k)*sf1D(k)-sd_awu1(k+1)*sf1D(k+1))*onoff/vl1D(k)   &
+           &  + dtz(k)*rhoinv(k)*(sd_awu1(k)*sf1D(k)-sd_awu1(k+1)*sf1D(k+1))*onoff/vl1D(k)   &
            &  + sub_u(k)*delt*sf1D(k) + det_u(k)*delt*sf1D(k)                      &
            &  + b_u1D(k)*delt                                        ! BEP Changes
     enddo
@@ -4539,7 +4539,7 @@ END IF
          & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                 &
          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)
        d(k)=v(k) + dtz(k)*rhoinv(k)*(s_awv1(k)*sf1D(k)-s_awv1(k+1)*sf1D(k+1))*onoff/vl1D(k) &
-         & - dtz(k)*rhoinv(k)*(sd_awv1(k)*sf1D(k)-sd_awv1(k+1)*sf1D(k+1))*onoff/vl1D(k)     &
+         & + dtz(k)*rhoinv(k)*(sd_awv1(k)*sf1D(k)-sd_awv1(k+1)*sf1D(k+1))*onoff/vl1D(k)     &
          & + sub_v(k)*delt*sf1D(k) + det_v(k)*delt*sf1D(k)                        &
          & + b_v1D(k)*delt                                          ! BEP Changes
     enddo
@@ -4628,7 +4628,7 @@ END IF
           &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
        d(k)=thl(k) + tcd(k)*delt*sf1D(k)                                &
     !    d(k)=thl_tot1(k) + tcd(k)*delt*sf1D(k)  &
-          &   + dtz(k)*rhoinv(k)*s_awthl1(k+1)*sf1D(k+1)/vl1D(k)                  &
+          &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)*sf1D(k+1)/vl1D(k)                  &
           &   - dtz(k)*rhoinv(k)*sd_awthl1(k+1)*sf1D(k+1)/vl1D(k)                 &
           &   + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)   &
           &   + b_t1D(k)*delt
@@ -4663,7 +4663,7 @@ END IF
        d(k)=thl(k) + tcd(k)*delt*sf1D(k)                             &
 !       d(k)=thl_tot1(k) + tcd(k)*delt                             &
        &   + dtz(k)*rhoinv(k)*(s_awthl1(k)*sf1D(k)-s_awthl1(k+1)*sf1D(k+1))/vl1D(k)    &
-       &   - dtz(k)*rhoinv(k)*(sd_awthl1(k)*sf1D(k)-sd_awthl1(k+1)*sf1D(k+1))/vl1D(k)  &
+       &   + dtz(k)*rhoinv(k)*(sd_awthl1(k)*sf1D(k)-sd_awthl1(k+1)*sf1D(k+1))/vl1D(k)  &
        &   +     diss_heat(k)*delt*sf1D(k)                           &
        &   +     sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)           &
        &   + b_t1D(k)*delt                                     ! BEP Changes
@@ -8560,7 +8560,7 @@ subroutine ddmp_mf(kts,kte,dt,dx,zw,dz,p,            &
    do k=kts,qltop
       rho_int = (rho(k)*dz(k+1)+rho(k+1)*dz(k))/(dz(k+1)+dz(k))
       do i=1,ndd
-         sd_aw(k)   =sd_aw(k)   +rho_int*downa(k,i)*abs(downw(k,i))
+         sd_aw(k)   =sd_aw(k)   +rho_int*downa(k,i)*downw(k,i)
          sd_awthl(k)=sd_awthl(k)+rho_int*downa(k,i)*downw(k,i)*downthl(k,i)
          sd_awqt(k) =sd_awqt(k) +rho_int*downa(k,i)*downw(k,i)*downqt(k,i)
          sd_awqc(k) =sd_awqc(k) +rho_int*downa(k,i)*downw(k,i)*downqc(k,i)
