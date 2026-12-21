@@ -3396,7 +3396,8 @@ if (bl_mynn_edmf > 1) then
           &    + bp(k)*delt*sf1D(k) - two*a_e1D(k)*delt                                           ! BEP Changes
        c(k)=   - dtz(k)*kqdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)                         ! BEP Changes
        d(k)=max(qkemin, qke(k)) + rp(k)*delt*sf1D(k)                     &
-          &    - dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) + two*b_e1D(k)*delt ! BEP Changes
+          &    - dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1) &
+          &    - dncont(k)*sf1D(k))/vl1D(k) + two*b_e1D(k)*delt ! BEP Changes
     ENDDO
 
 else !implicit
@@ -4360,13 +4361,14 @@ END IF
           b(1)=one + dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k)      &
                 &  - a_u1D(k)*delt 
           c(1)=    - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-          d(1)=u(k) - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k) ! BEP - Weigh M-F contribution
+          d(1)=u(k) - dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1) & 
+                &  + dncont(k+1)*sf1D(k+1))/vl1D(k) ! BEP
        else
           a(1)=zero
-          b(1)=one + dtz(k)*(kmdz(k+1)*sf1D(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)/vl1D(k)
-          c(1)=    - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-          d(1)=u(k)+ dtz(k)*uoce*ust**2/wspd*rho(k)                      &
-                - dtz(k)*(upcont(k+1)+dncont(k+1))
+         b(1)=one + dtz(k)*(kmdz(k+1) + rhosfc*ust*ustovwsp)*rhoinv(k) 
+         c(1)=    - dtz(k)*kmdz(k+1)*rhoinv(k)
+         d(1)=u(k)+ dtz(k)*uoce*ust*ustovwsp*rhosfc*rhoinv(k)               &
+                  - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
        endif
 
     DO k=kts+1,kte-1
@@ -4374,7 +4376,7 @@ END IF
        b(k)=one+ dtz(k)*(kmdz(k)*sf1D(k)+kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
            &   - a_u1D(k)*delt                              ! BEP Changes
        c(k)=   - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-       d(k)=u(k) -dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+       d(k)=u(k) -dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
            &  + sub_u(k)*delt*sf1D(k) + det_u(k)*delt*sf1D(k) + b_u1D(k)*delt ! BEP Changes
     ENDDO
 
@@ -4384,8 +4386,7 @@ END IF
     !rho-weighted (drag in b-vector):
     if (frc_urb .gt. zero) then
        a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
-       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)      &
-             & /vl1D(k)                                              &
+       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k)                         &
              & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                &
              & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)               &
              & - a_u1D(k)*delt
@@ -4393,21 +4394,20 @@ END IF
              & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                &
              & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)
        d(k)=u(k) - dtz(k)*rhoinv(k)*s_awu1(k+1)*onoff*sf1D(k+1)/vl1D(k)                  &
-             & + dtz(k)*rhoinv(k)*sd_awu1(k+1)*onoff*sf1D(k+1)/vl1D(k)                 &
+             & - dtz(k)*rhoinv(k)*sd_awu1(k+1)*onoff*sf1D(k+1)/vl1D(k)                 &
              & + sub_u(k)*delt*sf1D(k) + det_u(k)*delt*sf1D(k)
     else
-       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)
-       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)      &
-             & /vl1D(k)                                              &
-             & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                &
-             & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)
-       c(k)=  -dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)           &
-             & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)                &
-             & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff*sf1D(k+1)/vl1D(k)
-       d(k)=u(k)  + dtz(k)*uoce*ust**2/wspd                           &
-             & - dtz(k)*rhoinv(k)*s_awu1(k+1)*onoff                  &
-             & + dtz(k)*rhoinv(k)*sd_awu1(k+1)*onoff                 &
-             & + sub_u(k)*delt + det_u(k)*delt
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)
+      b(k)=one+dtz(k)*(kmdz(k+1) + rhosfc*ust*ustovwsp)*rhoinv(k)    &
+            & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                &
+            & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+      c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)                             &
+            & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                &
+            & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+      d(k)=u(k)  + dtz(k)*rhosfc*rhoinv(k)*uoce*ust*ustovwsp         &
+            & - dtz(k)*rhoinv(k)*s_awu1(k+1)*onoff                  &
+            & - dtz(k)*rhoinv(k)*sd_awu1(k+1)*onoff                 &
+            & + sub_u(k)*delt + det_u(k)*delt
     endif
 
     do k=kts+1,kte-1
@@ -4464,7 +4464,7 @@ END IF
 
     DO k=kts+1,kte-1
        upcont(k)=onoff*(s_awv1(k)-s_aw1(k)*(v(k)*upwind+v(k-1)*(one-upwind)))
-       dncont(k)=onoff*(sd_awv1(k)-sd_aw1(k)*(v(k)*upwind+v(k-1)*(one-upwind)))
+       dncont(k)=onoff*(sd_awv1(k)-sd_aw1(k)*(v(k-1)*upwind+v(k)*(one-upwind)))
     ENDDO
     ! no flux at the top of the atmosphere
     upcont(kte)=0.
@@ -4477,13 +4477,13 @@ END IF
        b(1)=one + dtz(k)*(kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k)     &
             &   - a_v1D(k)*delt
        c(1)=    - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-       d(1)=v(k) - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)
+       d(1)=v(k) - dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)
     else
        a(1)=zero
-       b(1)=one + dtz(k)*(kmdz(k+1)*sf1D(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)/vl1D(k)
-       c(1)=    - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-       d(1)=v(k)+ dtz(k)*voce*ust**2/wspd*rho(k)                      &
-                - dtz(k)*(upcont(k+1)+dncont(k+1))
+       b(1)=one + dtz(k)*(kmdz(k+1)+rhosfc*ust*ustovwsp)*rhoinv(k)
+       c(1)=    - dtz(k)*kmdz(k+1)*rhoinv(k)
+       d(1)=v(k)+ dtz(k)*rhosfc*rhoinv(k)*voce*ust*ustovwsp               &
+                - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
     endif
 
     DO k=kts+1,kte-1
@@ -4491,7 +4491,8 @@ END IF
        b(k)=one+ dtz(k)*(kmdz(k)*sf1D(k)+kmdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
            &   - a_v1D(k)*delt
        c(k)=   - dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-       d(k)=v(k) -dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+       d(k)=v(k) -dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)     &
+           &  + dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
            &  + sub_v(k)*delt*sf1D(k) + det_v(k)*delt*sf1D(k) + b_v1D(k)*delt                   ! BEP Changes
     ENDDO
 
@@ -4510,22 +4511,20 @@ END IF
           &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                 &
           &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)
        d(k)=v(k) - dtz(k)*rhoinv(k)*s_awv1(k+1)*onoff*sf1D(k+1)/vl1D(k)                  &
-          &  + dtz(k)*rhoinv(k)*sd_awv1(k+1)*onoff*sf1D(k+1)/vl1D(k)                  &
+          &  - dtz(k)*rhoinv(k)*sd_awv1(k+1)*onoff*sf1D(k+1)/vl1D(k)                  &
           &  + sub_v(k)*delt*sf1D(k) + det_v(k)*delt*sf1D(k)
     else
-       !rho-weighted (drag in b-vector):
-       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
-       b(k)=one+dtz(k)*(kmdz(k+1)*sf1D(k+1) + rhosfc*ust*ustovwsp)*rhoinv(k)    &
-          &  /vl1D(k)                          &
-          &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                 &
-          &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)
-       c(k)=  -dtz(k)*kmdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)          &
-          &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)*onoff/vl1D(k)                 &
-          &  - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)*onoff/vl1D(k)
-       d(k)=v(k)  + dtz(k)*voce*ust**2/wspd                          &
-          &  - dtz(k)*rhoinv(k)*s_awv1(k+1)*onoff                   &
-          &  + dtz(k)*rhoinv(k)*sd_awv1(k+1)*onoff                  &
-          &  + sub_v(k)*delt + det_v(k)*delt
+       a(k)=  -dtz(k)*kmdz(k)*rhoinv(k)
+      b(k)=one+dtz(k)*(kmdz(k+1) + rhosfc*ust*ustovwsp)*rhoinv(k)   &
+         &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                 &
+         &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+      c(k)=  -dtz(k)*kmdz(k+1)*rhoinv(k)                            &
+         &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*onoff                 &
+         &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*onoff
+      d(k)=v(k)  + dtz(k)*rhosfc*rhoinv(k)*voce*ust*ustovwsp        &
+         &  - dtz(k)*rhoinv(k)*s_awv1(k+1)*onoff                   &
+         &  - dtz(k)*rhoinv(k)*sd_awv1(k+1)*onoff                  &
+         &  + sub_v(k)*delt + det_v(k)*delt
     endif
 
     do k=kts+1,kte-1
@@ -4579,7 +4578,7 @@ END IF
 
     DO k=kts+1,kte-1
        upcont(k)= s_awthl1(k)- s_aw1(k)*(thl(k)*upwind+thl(k-1)*(one-upwind))
-       dncont(k)=sd_awthl1(k)-sd_aw1(k)*(thl(k)*upwind+thl(k-1)*(one-upwind))
+       dncont(k)=sd_awthl1(k)-sd_aw1(k)*(thl(k-1)*upwind+thl(k)*(one-upwind))
     ENDDO
     ! no flux at the top of the atmosphere
     upcont(kte)=zero
@@ -4592,16 +4591,16 @@ END IF
        b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
        c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
        d(1)=thl(k) + tcd(k)*delt*sf1D(k)              &
-             - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)                            &
+             - dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)                            &
              + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)       &
              + b_t1D(k)*delt
     else
        a(1)=zero
-       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)
-       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)
-       d(1)=thl(k)+dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt              &
-             - dtz(k)*(upcont(k+1)+dncont(k+1))                            &
-             + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt       
+       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
+       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
+       d(1)=thl(k)+dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt    &
+             - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))        &
+             + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt 
     endif
 
     DO k=kts+1,kte-1
@@ -4609,9 +4608,10 @@ END IF
        b(k)=one+ dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
            &   - a_t1D(k)*delt                                            ! BEP Changes
        c(k)=   - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-       d(k)=thl(k)-dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+       d(k)=thl(k) + tcd(k)*delt*sf1D(k)                             &
+           &-dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
            &  + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)   &
-           &  + b_t1D(k)*delt                                             ! BEP Changes
+           &  + b_t1D(k)*delt                                           ! BEP Changes
     ENDDO
 
  else !implicit
@@ -4628,24 +4628,24 @@ END IF
           &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
        d(k)=thl(k) + tcd(k)*delt*sf1D(k)                                &
     !    d(k)=thl_tot1(k) + tcd(k)*delt*sf1D(k)  &
-          &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)*sf1D(k+1)/vl1D(k)                  &
-          &   + dtz(k)*rhoinv(k)*sd_awthl1(k+1)*sf1D(k+1)/vl1D(k)                 &
+          &   + dtz(k)*rhoinv(k)*s_awthl1(k+1)*sf1D(k+1)/vl1D(k)                  &
+          &   - dtz(k)*rhoinv(k)*sd_awthl1(k+1)*sf1D(k+1)/vl1D(k)                 &
           &   + diss_heat(k)*delt*sf1D(k) + sub_thl(k)*delt*sf1D(k) + det_thl(k)*delt*sf1D(k)   &
           &   + b_t1D(k)*delt
     else
        !rho-weighted: rhosfc*x*rhoinv(k)
-       a(k)=  -dtz(k)*khdz(k)*sf1D(k)*rhoinv(k)/vl1D(k)
-       b(k)=1.+dtz(k)*(khdz(k+1)*sf1D(k+1)+khdz(k)*sf1D(k))*rhoinv(k)/vl1D(k) & ! BEP Changes
-          &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                  &
-          &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)                 
-       c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)     &
-          &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                  &
-          &   - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
-       d(k)=thl(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
-    !    d(k)=thl_tot1(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
-          &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)                  &
-          &   + dtz(k)*rhoinv(k)*sd_awthl1(k+1)                 &
-          &   + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt
+       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
+      b(k)=1.+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)             &
+         &   - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
+         &   - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+      c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                       &
+         &   - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
+         &   - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+      d(k)=thl(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
+   !    d(k)=thl_tot1(k) + dtz(k)*rhosfc*flt*rhoinv(k) + tcd(k)*delt  &
+         &   - dtz(k)*rhoinv(k)*s_awthl1(k+1)                  &
+         &   - dtz(k)*rhoinv(k)*sd_awthl1(k+1)                 &
+         &   + diss_heat(k)*delt + sub_thl(k)*delt + det_thl(k)*delt
     endif
 
     do k=kts+1,kte-1
@@ -4708,7 +4708,7 @@ IF (bl_mynn_mixqt > 0) THEN
 
     DO k=kts+1,kte-1
        upcont(k)= s_awqt1(k)- s_aw1(k)*(sqw(k)*upwind+sqw(k-1)*(one-upwind))
-       dncont(k)=sd_awqt1(k)-sd_aw1(k)*(sqw(k)*upwind+sqw(k-1)*(one-upwind))
+       dncont(k)=sd_awqt1(k)-sd_aw1(k)*(sqw(k-1)*upwind+sqw(k)*(one-upwind))
     ENDDO
     ! no flux at the top of the atmosphere
     upcont(kte)=zero
@@ -4721,15 +4721,15 @@ IF (bl_mynn_mixqt > 0) THEN
        b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
        c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
        d(1)=sqw(k) + qcd(k)*delt*sf1D(k)              &
-             - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)                            &
+             - dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)                            &
              + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)                           &
              + b_q1D(k)*delt
     else
        a(1)=zero
-       b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-       c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
+       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
+       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
        d(1)=sqw(k)+dtz(k)*rhosfc*flq*rhoinv(k) + qcd(k)*delt              &
-             - dtz(k)*(upcont(k+1)+dncont(k+1))                            &
+             - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))                 &
              + sub_sqv(k)*delt + det_sqv(k)*delt
     endif
 
@@ -4738,7 +4738,7 @@ IF (bl_mynn_mixqt > 0) THEN
        b(k)=one+ dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
            &  - a_q1D(k)*delt   ! BEP Changes  
        c(k)=   - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-       d(k)=sqw(k)-dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+       d(k)=sqw(k)-dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
            &  + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k) + b_q1D(k)*delt       ! BEP Changes
     ENDDO
 
@@ -4756,20 +4756,19 @@ IF (bl_mynn_mixqt > 0) THEN
           & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
        d(k)=sqw(k) + qcd(k)*delt*sf1D(k) &
           &  - dtz(k)*rhoinv(k)*s_awqt1(k+1)*sf1D(k+1)/vl1D(k)                 &
-          &  + dtz(k)*rhoinv(k)*sd_awqt1(k+1)*sf1D(k+1)/vl1D(k)                &
+          &  - dtz(k)*rhoinv(k)*sd_awqt1(k+1)*sf1D(k+1)/vl1D(k)                &
           &  + b_q1D(k)*delt
     else
-       !rho-weighted:
-       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
-       b(k)=one+dtz(k)*(khdz(k+1)*sf1D(k+1)+khdz(k)*sf1D(k))*rhoinv(k)/vl1D(k)         &
-          & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)*sf1D(k)/vl1D(k)                 &
-          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*sf1D(k+1)/vl1D(k)
-       c(k)=  -dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)                    &
-          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                 &
-          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
+       a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
+       b(k)=one+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)         &
+          & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                 &
+          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+       c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                    &
+          & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                 &
+          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
        d(k)=sqw(k)  + dtz(k)*rhosfc*flq*rhoinv(k) + qcd(k)*delt &
           &  - dtz(k)*rhoinv(k)*s_awqt1(k+1)                 &
-          &  + dtz(k)*rhoinv(k)*sd_awqt1(k+1)
+          &  - dtz(k)*rhoinv(k)*sd_awqt1(k+1)
     endif
 
     do k=kts+1,kte-1
@@ -4786,7 +4785,7 @@ IF (bl_mynn_mixqt > 0) THEN
        & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)*sf1D(k+1)/vl1D(k)
        d(k)=sqw(k) + qcd(k)*delt*sf1D(k)                          &
        & + dtz(k)*rhoinv(k)*(s_awqt1(k)*sf1D(k)-s_awqt1(k+1)*sf1D(k+1))/vl1D(k)     &
-       & - dtz(k)*rhoinv(k)*(sd_awqt1(k)*sf1D(k)-sd_awqt1(k+1)*sf1D(k+1))/vl1D(k)   &
+       & + dtz(k)*rhoinv(k)*(sd_awqt1(k)*sf1D(k)-sd_awqt1(k+1)*sf1D(k+1))/vl1D(k)   &
        & + b_q1D(k)*delt                                    ! BEP Changes
     enddo
 endif
@@ -4829,7 +4828,7 @@ IF (bl_mynn_mixqt == 0) THEN
 
       DO k=kts+1,kte-1
          upcont(k)= s_awqc1(k)- s_aw1(k)*(sqc(k)*upwind+sqc(k-1)*(one-upwind))
-         dncont(k)=sd_awqc1(k)-sd_aw1(k)*(sqc(k)*upwind+sqc(k-1)*(one-upwind))
+         dncont(k)=sd_awqc1(k)-sd_aw1(k)*(sqc(k-1)*upwind+sqc(k)*(one-upwind))
       ENDDO
       ! no flux at the top of the atmosphere
       upcont(kte)=zero
@@ -4840,15 +4839,17 @@ IF (bl_mynn_mixqt == 0) THEN
       a(1)=zero
       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
-      d(1)=sqc(k)+dtz(k)*rhosfc*flqc*rhoinv(k) + qcd(k)*delt             &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))                        &
+      d(1)=sqc(k) + dtz(k)*rhosfc*flqc*rhoinv(k) + qcd(k)*delt           &
+          &    + qcd(k)*delt                                             &
+          &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))              &
           &    + det_sqc(k)*delt
     
       DO k=kts+1,kte-1
          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
          b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=sqc(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) &
+         d(k)=sqc(k) + qcd(k)*delt                          &
+             &  - dtz(k)*rhoinv(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k)) &
              &  + det_sqc(k)*delt
       ENDDO
 
@@ -4863,9 +4864,10 @@ IF (bl_mynn_mixqt == 0) THEN
        c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                   &
        &  - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                  &
        &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
-       d(k)=sqc(k)  + dtz(k)*rhosfc*flqc*rhoinv(k) + qcd(k)*delt &
+       d(k)=sqc(k)  + dtz(k)*rhosfc*flqc*rhoinv(k)          &
+       &  + qcd(k)*delt                                     &
        &  - dtz(k)*rhoinv(k)*s_awqc1(k+1)                   &
-       &  + dtz(k)*rhoinv(k)*sd_awqc1(k+1)                  &
+       &  - dtz(k)*rhoinv(k)*sd_awqc1(k+1)                  &
        &  + det_sqc(k)*delt
 
        do k=kts+1,kte-1
@@ -4880,7 +4882,7 @@ IF (bl_mynn_mixqt == 0) THEN
           & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
           d(k)=sqc(k) + qcd(k)*delt                         &
           & + dtz(k)*rhoinv(k)*(s_awqc1(k)-s_awqc1(k+1))    &
-          & - dtz(k)*rhoinv(k)*(sd_awqc1(k)-sd_awqc1(k+1))  &
+          & + dtz(k)*rhoinv(k)*(sd_awqc1(k)-sd_awqc1(k+1))  &
           & + det_sqc(k)*delt
        enddo
     endif
@@ -4915,14 +4917,14 @@ IF (bl_mynn_mixqt == 0) THEN
    qvflux = flqv
    if (qvflux < zero) then
       !do not allow specified surface flux to reduce qv below 1e-8 kg/kg
-      qvflux = max(qvflux, (min(0.9*sqv(kts) - 1e-8, zero)/dtz(kts)))
+      qvflux = max(qvflux, min(1e-8_kind_phys - p9*sqv(kts), zero)/(dtz(kts)*rhosfc*rhoinv(kts)))
    endif
 
    if (bl_mynn_edmf > 1) then
 
       DO k=kts+1,kte-1
          upcont(k)= s_awqv1(k)- s_aw1(k)*(sqv(k)*upwind+sqv(k-1)*(one-upwind))
-         dncont(k)=sd_awqv1(k)-sd_aw1(k)*(sqv(k)*upwind+sqv(k-1)*(one-upwind))
+         dncont(k)=sd_awqv1(k)-sd_aw1(k)*(sqv(k-1)*upwind+sqv(k)*(one-upwind))
       ENDDO
       ! no flux at the top of the atmosphere
       upcont(kte)=zero
@@ -4935,16 +4937,16 @@ IF (bl_mynn_mixqt == 0) THEN
           b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
           c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
           d(1)=sqv(k)+ qcd(k)*delt*sf1D(k)     &
-             &    - dtz(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)			          &    
+             &    - dtz(k)*rhoinv(k)*(upcont(k+1)*sf1D(k+1)+dncont(k+1)*sf1D(k+1))/vl1D(k)			          &    
              &    + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)                 &
              &    + b_q1D(k)*delt
       else
           a(1)=zero
-          b(1)=one + dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-          c(1)=    - dtz(k)*khdz(k+1)*sf1D(k+1)*rhoinv(k)/vl1D(k)
-          d(1)=sqv(k)+dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt     &
-             &    - dtz(k)*(upcont(k+1)+dncont(k+1))			          &    
-             &    + sub_sqv(k)*delt + det_sqv(k)*delt
+          b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
+          c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
+          d(1)=sqv(k)+dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt       &
+            &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))			   &    
+            &    + sub_sqv(k)*delt + det_sqv(k)*delt
       endif
 
       DO k=kts+1,kte-1
@@ -4952,7 +4954,8 @@ IF (bl_mynn_mixqt == 0) THEN
          b(k)=one+ dtz(k)*(khdz(k)*sf1D(k)+khdz(k+1)*sf1D(k+1))*rhoinv(k)/vl1D(k) &
              &   - a_q1D(k)*delt
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k)
-         d(k)=sqv(k)-dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
+         d(k)=sqv(k) + qcd(k)*delt                         &
+              &   - dtz(k)*(upcont(k+1)*sf1D(k+1)-upcont(k)*sf1D(k)+dncont(k+1)*sf1D(k+1)-dncont(k)*sf1D(k))/vl1D(k) &
              &   + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k) + b_q1D(k)*delt ! BEP Changes
       ENDDO
 
@@ -4971,23 +4974,21 @@ IF (bl_mynn_mixqt == 0) THEN
           & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
           d(k)=sqv(k) + qcd(k)*delt*sf1D(k)        &
           & - dtz(k)*rhoinv(k)*s_awqv1(k+1)*sf1D(k+1)/vl1D(k)                    &
-          & + dtz(k)*rhoinv(k)*sd_awqv1(k+1)*sf1D(k+1)/vl1D(k)                   &
+          & - dtz(k)*rhoinv(k)*sd_awqv1(k+1)*sf1D(k+1)/vl1D(k)                   &
           & + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)               &
           & + b_q1D(k)*delt
       else
-          !rho-weighted:
-          a(k)=  -dtz(k)*khdz(k)*rhoinv(k)*sf1D(k)/vl1D(k)
-          b(k)=one+dtz(k)*(khdz(k+1)*sf1D(k+1)+khdz(k)*sf1D(k))*rhoinv(k)        &
-          & / vl1D(k)                                          &
-          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                   &
-          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
-          c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)*sf1D(k+1)/vl1D(k) &
-          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*s_aw1(k+1)/vl1D(k)                   &
-          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
-          d(k)=sqv(k)  + dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt &
-          & - dtz(k)*rhoinv(k)*s_awqv1(k+1)                    &
-          & + dtz(k)*rhoinv(k)*sd_awqv1(k+1)                   &
-          & + sub_sqv(k)*delt + det_sqv(k)*delt
+          a(k)=  -dtz(k)*khdz(k)*rhoinv(k)
+         b(k)=one+dtz(k)*(khdz(k+1)+khdz(k))*rhoinv(k)        &
+         & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                   &
+         & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+         c(k)=  -dtz(k)*khdz(k+1)*rhoinv(k)                   &
+         & - p5*dtz(k)*rhoinv(k)*s_aw1(k+1)                   &
+         & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
+         d(k)=sqv(k)  + dtz(k)*rhosfc*qvflux*rhoinv(k) + qcd(k)*delt &
+         & - dtz(k)*rhoinv(k)*s_awqv1(k+1)                    &
+         & - dtz(k)*rhoinv(k)*sd_awqv1(k+1)                   &
+         & + sub_sqv(k)*delt + det_sqv(k)*delt
       endif
 
       do k=kts+1,kte-1
@@ -5004,7 +5005,7 @@ IF (bl_mynn_mixqt == 0) THEN
          & - p5*dtz(k)*rhoinv(k)*sf1D(k+1)*sd_aw1(k+1)/vl1D(k)
          d(k)=sqv(k) + qcd(k)*delt*sf1D(k)                         &
          & + dtz(k)*rhoinv(k)*(s_awqv1(k)*sf1D(k)-s_awqv1(k+1)*sf1D(k+1))/vl1D(k)    &
-         & - dtz(k)*rhoinv(k)*(sd_awqv1(k)*sf1D(k)-sd_awqv1(k+1)*sf1D(k+1))/vl1D(k)  &
+         & + dtz(k)*rhoinv(k)*(sd_awqv1(k)*sf1D(k)-sd_awqv1(k+1)*sf1D(k+1))/vl1D(k)  &
          & + sub_sqv(k)*delt*sf1D(k) + det_sqv(k)*delt*sf1D(k)             &
          & + b_q1D(k)*delt                                   ! BEP Changes
       enddo
@@ -5047,10 +5048,10 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QI) THEN
 
    if (bl_mynn_edmf > 1) then
 
-      DO k=kts+1,kte-1
-         upcont(k)= zero !s_awqi1(k)- s_aw1(k)*(sqi(k)*upwind+sqi(k-1)*(one-upwind))
-         dncont(k)=sd_awqi1(k)-sd_aw1(k)*(sqi(k)*upwind+sqi(k-1)*(one-upwind))
-      ENDDO
+      do k=kts+1,kte-1
+         upcont(k)= zero ! s_awqi1(k)- s_aw1(k)*(sqi(k)*upwind+sqi(k-1)*(one-upwind))
+         dncont(k)=sd_awqi1(k)-sd_aw1(k)*(sqi(k-1)*upwind+sqi(k)*(one-upwind))
+      enddo
       ! no flux at the top of the atmosphere
       upcont(kte)=zero
       dncont(kte)=zero
@@ -5061,13 +5062,13 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QI) THEN
       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
       d(1)=sqi(k)                                         &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))
+          &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
 
       DO k=kts+1,kte-1
          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
          b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=sqi(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
+         d(k)=sqi(k)-dtz(k)*rhoinv(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
       ENDDO
 
    else !implicit
@@ -5096,7 +5097,7 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QI) THEN
          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
          d(k)=sqi(k)                                     &
 !         & + dtz(k)*rhoinv(k)*(s_awqi1(k)-s_awqi1(k+1)) &
-         & - dtz(k)*rhoinv(k)*(sd_awqi1(k)-sd_awqi1(k+1))
+         & + dtz(k)*rhoinv(k)*(sd_awqi1(k)-sd_awqi1(k+1))
       enddo
    endif
 
@@ -5183,7 +5184,7 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNI .AND. &
 
       DO k=kts+1,kte-1
          upcont(k)= s_awqni1(k)- s_aw1(k)*(qni2(k)*upwind+qni2(k-1)*(one-upwind))
-         dncont(k)=sd_awqni1(k)-sd_aw1(k)*(qni2(k)*upwind+qni2(k-1)*(one-upwind))
+         dncont(k)=sd_awqni1(k)-sd_aw1(k)*(qni2(k-1)*upwind+qni2(k)*(one-upwind))
       ENDDO
       ! no flux at the top of the atmosphere
       upcont(kte)=zero
@@ -5195,13 +5196,13 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNI .AND. &
       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
       d(1)=qni2(k)                                       &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))
+          &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
 
       DO k=kts+1,kte-1
          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
          b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=qni2(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
+         d(k)=qni2(k)-dtz(k)*rhoinv(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
       ENDDO
 
    else !implicit
@@ -5216,7 +5217,7 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNI .AND. &
       &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
       d(k)=qni2(k)                                         &
       &  - dtz(k)*rhoinv(k)*s_awqni1(k+1)                  &
-      &  + dtz(k)*rhoinv(k)*sd_awqni1(k+1)
+      &  - dtz(k)*rhoinv(k)*sd_awqni1(k+1)
 
       do k=kts+1,kte-1
          a(k)=  -dtz(k)*khdz(k)*rhoinv(k)                  &
@@ -5230,7 +5231,7 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNI .AND. &
          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
          d(k)=qni2(k)                                      &
          & + dtz(k)*rhoinv(k)*(s_awqni1(k)-s_awqni1(k+1))  &
-         & - dtz(k)*rhoinv(k)*(sd_awqni1(k)-sd_awqni1(k+1))
+         & + dtz(k)*rhoinv(k)*(sd_awqni1(k)-sd_awqni1(k+1))
       enddo
    endif
    
@@ -5272,7 +5273,7 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNC .AND. &
 
       DO k=kts+1,kte-1
          upcont(k)= s_awqnc1(k)- s_aw1(k)*(qnc2(k)*upwind+qnc2(k-1)*(one-upwind))
-         dncont(k)=sd_awqnc1(k)-sd_aw1(k)*(qnc2(k)*upwind+qnc2(k-1)*(one-upwind))
+         dncont(k)=sd_awqnc1(k)-sd_aw1(k)*(qnc2(k-1)*upwind+qnc2(k)*(one-upwind))
       ENDDO
       ! no flux at the top of the atmosphere
       upcont(kte)=zero
@@ -5284,13 +5285,13 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNC .AND. &
       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
       d(1)=qnc2(k)                                       &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))
+          &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
 
       DO k=kts+1,kte-1
          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
          b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=qnc2(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
+         d(k)=qnc2(k)-dtz(k)*rhoinv(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
       ENDDO
 
    else !implicit
@@ -5305,7 +5306,7 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNC .AND. &
       &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
       d(k)=qnc2(k)                                         &
       &  - dtz(k)*rhoinv(k)*s_awqnc1(k+1)                  &
-      &  + dtz(k)*rhoinv(k)*sd_awqnc1(k+1)
+      &  - dtz(k)*rhoinv(k)*sd_awqnc1(k+1)
 
       do k=kts+1,kte-1
          a(k)=  -dtz(k)*khdz(k)*rhoinv(k)                  &
@@ -5319,7 +5320,7 @@ IF (bl_mynn_cloudmix > 0 .AND. FLAG_QNC .AND. &
          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
          d(k)=qnc2(k)                                      &
          & + dtz(k)*rhoinv(k)*(s_awqnc1(k)-s_awqnc1(k+1))  &
-         & - dtz(k)*rhoinv(k)*(sd_awqnc1(k)-sd_awqnc1(k+1))
+         & + dtz(k)*rhoinv(k)*(sd_awqnc1(k)-sd_awqnc1(k+1))
       enddo
    endif
 
@@ -5357,7 +5358,7 @@ IF (FLAG_QNWFA .AND. bl_mynn_mixaerosols > 0) THEN
 
       DO k=kts+1,kte-1
          upcont(k)= s_awqnwfa1(k)- s_aw1(k)*(qnwfa2(k)*upwind+qnwfa2(k-1)*(one-upwind))
-         dncont(k)=sd_awqnwfa1(k)-sd_aw1(k)*(qnwfa2(k)*upwind+qnwfa2(k-1)*(one-upwind))
+         dncont(k)=sd_awqnwfa1(k)-sd_aw1(k)*(qnwfa2(k-1)*upwind+qnwfa2(k)*(one-upwind))
       ENDDO
       ! no flux at the top of the atmosphere
       upcont(kte)=zero
@@ -5369,13 +5370,13 @@ IF (FLAG_QNWFA .AND. bl_mynn_mixaerosols > 0) THEN
       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
       d(1)=qnwfa2(k)                                       &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))
+          &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
 
       DO k=kts+1,kte-1
          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
          b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=qnwfa2(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
+         d(k)=qnwfa2(k)-dtz(k)*rhoinv(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
       ENDDO
 
    else !implicit
@@ -5390,7 +5391,7 @@ IF (FLAG_QNWFA .AND. bl_mynn_mixaerosols > 0) THEN
       &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
       d(k)=qnwfa2(k)                                           &
       &  - dtz(k)*rhoinv(k)*s_awqnwfa1(k+1)                    &
-      &  + dtz(k)*rhoinv(k)*sd_awqnwfa1(k+1)
+      &  - dtz(k)*rhoinv(k)*sd_awqnwfa1(k+1)
 
       do k=kts+1,kte-1
          a(k)=  -dtz(k)*khdz(k)*rhoinv(k)                      &
@@ -5404,7 +5405,7 @@ IF (FLAG_QNWFA .AND. bl_mynn_mixaerosols > 0) THEN
          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
          d(k)=qnwfa2(k)                                        &
          & + dtz(k)*rhoinv(k)*(s_awqnwfa1(k)-s_awqnwfa1(k+1))  &
-         & - dtz(k)*rhoinv(k)*(sd_awqnwfa1(k)-sd_awqnwfa1(k+1))
+         & + dtz(k)*rhoinv(k)*(sd_awqnwfa1(k)-sd_awqnwfa1(k+1))
       enddo
    endif
       
@@ -5418,18 +5419,11 @@ IF (FLAG_QNWFA .AND. bl_mynn_mixaerosols > 0) THEN
     CALL tridiag2(kte,a,b,c,d,x)
 !    CALL tridiag3(kte,a,b,c,d,x)
 
-    DO k=kts,kte
+    do k=kts,kte
        !qnwfa2(k)=d(k)
-       qnwfa2(k)=max(x(k),zero)
-    ENDDO
-
-    !apply bounds
-    DO k=kts,kte
-       aero_min = wfa_min * exp(-zw(k)/wfa_ht)
-       aero_max = wfa_max * exp(-zw(k)/wfa_ht)
-       qnwfa2(k)= min(max(aero_min, qnwfa2(k)), aero_max)
-    ENDDO
-ELSE
+       qnwfa2(k)=min(max(wfa_min, x(k)), wfa_max)
+    enddo
+else
     !If not mixing aerosols, set "updated" array equal to original array
     qnwfa2=qnwfa
 ENDIF
@@ -5447,7 +5441,7 @@ IF (FLAG_QNIFA .AND. bl_mynn_mixaerosols > 0) THEN
 
       DO k=kts+1,kte-1
          upcont(k)= s_awqnifa1(k)- s_aw1(k)*(qnifa2(k)*upwind+qnifa2(k-1)*(one-upwind))
-         dncont(k)=sd_awqnifa1(k)-sd_aw1(k)*(qnifa2(k)*upwind+qnifa2(k-1)*(one-upwind))
+         dncont(k)=sd_awqnifa1(k)-sd_aw1(k)*(qnifa2(k-1)*upwind+qnifa2(k)*(one-upwind))
       ENDDO
       ! no flux at the top of the atmosphere
       upcont(kte)=zero
@@ -5458,13 +5452,13 @@ IF (FLAG_QNIFA .AND. bl_mynn_mixaerosols > 0) THEN
       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
       d(1)=qnifa2(k)                                       &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))
+          &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
 
       DO k=kts+1,kte-1
          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
          b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=qnifa2(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
+         d(k)=qnifa2(k)-dtz(k)*rhoinv(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
       ENDDO
 
    else !implicit
@@ -5479,7 +5473,7 @@ IF (FLAG_QNIFA .AND. bl_mynn_mixaerosols > 0) THEN
       &  - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
       d(k)=qnifa2(k)                                           &
       &  - dtz(k)*rhoinv(k)*s_awqnifa1(k+1)                    &
-      &  + dtz(k)*rhoinv(k)*sd_awqnifa1(k+1)
+      &  - dtz(k)*rhoinv(k)*sd_awqnifa1(k+1)
 
       do k=kts+1,kte-1
          a(k)=  -dtz(k)*khdz(k)*rhoinv(k)                      &
@@ -5493,7 +5487,7 @@ IF (FLAG_QNIFA .AND. bl_mynn_mixaerosols > 0) THEN
          & - p5*dtz(k)*rhoinv(k)*sd_aw1(k+1)
          d(k)=qnifa2(k)                                        &
          & + dtz(k)*rhoinv(k)*(s_awqnifa1(k)-s_awqnifa1(k+1))  &
-         & - dtz(k)*rhoinv(k)*(sd_awqnifa1(k)-sd_awqnifa1(k+1))
+         & + dtz(k)*rhoinv(k)*(sd_awqnifa1(k)-sd_awqnifa1(k+1))
       enddo
    endif
    
@@ -5544,13 +5538,13 @@ IF (FLAG_QNBCA .AND. bl_mynn_mixaerosols > 0) THEN
       b(1)=one + dtz(k)*khdz(k+1)*rhoinv(k)
       c(1)=    - dtz(k)*khdz(k+1)*rhoinv(k)
       d(1)=qnbca(k)                                       &
-          &    - dtz(k)*(upcont(k+1)+dncont(k+1))
+          &    - dtz(k)*rhoinv(k)*(upcont(k+1)+dncont(k+1))
 
       DO k=kts+1,kte-1
          a(k)=   - dtz(k)*khdz(k)*rhoinv(k)
          b(k)=one+ dtz(k)*(khdz(k)+khdz(k+1))*rhoinv(k)
          c(k)=   - dtz(k)*khdz(k+1)*rhoinv(k)
-         d(k)=qnbca(k)-dtz(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
+         d(k)=qnbca(k)-dtz(k)*rhoinv(k)*(upcont(k+1)-upcont(k)+dncont(k+1)-dncont(k))
       ENDDO
 
    else !implicit
